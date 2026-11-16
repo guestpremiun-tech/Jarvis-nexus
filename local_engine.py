@@ -1,0 +1,160 @@
+import json
+import subprocess
+import threading
+import time
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+LLAMA = Path.home() / "llama.cpp" / "build" / "bin" / "llama-server"
+MODEL = BASE / "models" / "jarvis-qwen-0.5b-q4.gguf"
+
+HOST = "127.0.0.1"
+PORT = 8080
+API = f"http://{HOST}:{PORT}"
+
+_lock = threading.Lock()
+_process = None
+
+
+def _health():
+    try:
+        req = urllib.request.Request(API + "/health")
+        with urllib.request.urlopen(req, timeout=3) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
+def _start():
+    global _process
+
+    with _lock:
+        if _health():
+            return
+
+        if not LLAMA.exists():
+            raise RuntimeError("No se encuentra llama-server.")
+
+        if not MODEL.exists():
+            raise RuntimeError("No se encuentra el modelo Qwen.")
+
+        if _process is not None and _process.poll() is None:
+            pass
+        else:
+            log_path = BASE / "logs" / "llama-server.log"
+
+            command = [
+                str(LLAMA),
+                "-m", str(MODEL),
+                "--host", HOST,
+                "--port", str(PORT),
+                "--ctx-size", "1024",
+                "--threads", "2",
+                "--threads-batch", "2",
+                "--batch-size", "128",
+                "--ubatch-size", "64",
+                "--parallel", "1",
+                "--cache-type-k", "q8_0",
+                "--cache-type-v", "q8_0",
+                "--alias", "jarvis-qwen",
+                "--jinja"
+            ]
+
+            with open(log_path, "a", encoding="utf-8") as log:
+                _process = subprocess.Popen(
+                    command,
+                    cwd=str(BASE),
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True
+                )
+
+        deadline = time.time() + 180
+
+        while time.time() < deadline:
+            if _health():
+                return
+
+            if _process is not None and _process.poll() is not None:
+                raise RuntimeError(
+                    "llama-server terminó. Revisa logs/llama-server.log"
+                )
+
+            time.sleep(2)
+
+        raise RuntimeError(
+            "Qwen tardó demasiado en iniciar. Revisa logs/llama-server.log"
+        )
+
+
+def ask_local(history, message):
+    _start()
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Eres JARVIS NEXUS, un asistente de inteligencia artificial "
+                "local basado en el modelo Qwen. "
+                "No afirmes que fuiste creado por Anthropic, OpenAI, Google "
+                "ni otra empresa. "
+                "No inventes tu origen, capacidades, datos ni acciones. "
+                "Si desconoces algo, dilo claramente. "
+                "Responde siempre en español, con claridad y precisión."
+            )
+        }
+    ]
+
+    for item in history[-10:]:
+        if not isinstance(item, dict):
+            continue
+
+        role = item.get("role")
+        content = item.get("content")
+
+        if role in ("user", "assistant") and isinstance(content, str):
+            messages.append({
+                "role": role,
+                "content": content[:2000]
+            })
+
+    messages.append({
+        "role": "user",
+        "content": message[:4000]
+    })
+
+    payload = {
+        "model": "jarvis-qwen",
+        "messages": messages,
+        "temperature": 0.7,
+        "max_tokens": 180,
+        "stream": False
+    }
+
+    data = json.dumps(payload).encode("utf-8")
+
+    req = urllib.request.Request(
+        API + "/v1/chat/completions",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=180) as response:
+            result = json.loads(response.read().decode("utf-8"))
+
+        answer = result["choices"][0]["message"]["content"]
+
+        if not isinstance(answer, str) or not answer.strip():
+            raise RuntimeError("Qwen devolvió una respuesta vacía.")
+
+        return answer.strip()
+
+    except Exception as error:
+        raise RuntimeError(
+            f"Error al consultar Qwen: {type(error).__name__}: {error}"
+        ) from error

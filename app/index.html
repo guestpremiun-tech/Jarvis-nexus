@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050b16">
+<title>JARVIS NEXUS</title>
+
+<style>
+:root {
+    --bg: #050b16;
+    --panel: #0b192a;
+    --cyan: #43cfff;
+    --blue: #087bb8;
+    --green: #42e6ae;
+    --red: #ff657a;
+    --text: #d9f4ff;
+    --muted: #7696ad;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background:
+        radial-gradient(ellipse at 50% 20%, #102b48 0%, transparent 55%),
+        var(--bg);
+    color: var(--text);
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+}
+
+header {
+    padding: 18px;
+    border-bottom: 1px solid #16446b;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    background: rgba(5, 11, 22, .94);
+    backdrop-filter: blur(12px);
+    z-index: 5;
+}
+
+.logo {
+    color: var(--cyan);
+    font-size: 19px;
+    font-weight: bold;
+    letter-spacing: 3px;
+}
+
+.status {
+    color: var(--green);
+    font-size: 11px;
+}
+
+main {
+    padding: 15px;
+    max-width: 760px;
+    margin: auto;
+}
+
+.clock {
+    font-size: 34px;
+    text-align: center;
+    margin-top: 20px;
+    color: #65cfff;
+    text-shadow: 0 0 15px #087bb8;
+}
+
+.date {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    margin-top: 5px;
+}
+
+.reactor {
+    width: 180px;
+    height: 180px;
+    border: 2px solid #24bfff;
+    border-radius: 50%;
+    margin: 28px auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    box-shadow: 0 0 25px #0878b8,
+                inset 0 0 25px #0878b8;
+    animation: pulse 3s infinite;
+}
+
+.reactor::before,
+.reactor::after {
+    content: "";
+    position: absolute;
+    inset: 10px;
+    border: 1px solid #24bfff;
+    border-radius: 50%;
+    opacity: .45;
+}
+
+.reactor::after {
+    inset: -10px;
+    border-style: dashed;
+    animation: rotate 18s linear infinite;
+}
+
+.reactor span {
+    color: #6bdcff;
+    font-size: 22px;
+    letter-spacing: 4px;
+}
+
+.reactor.thinking {
+    animation: thinking .8s infinite alternate;
+}
+
+@keyframes pulse {
+    50% {
+        box-shadow: 0 0 45px #159bff,
+                    inset 0 0 35px #159bff;
+    }
+}
+
+@keyframes thinking {
+    to {
+        box-shadow: 0 0 65px #00eaff,
+                    inset 0 0 45px #00eaff;
+        transform: scale(1.04);
+    }
+}
+
+@keyframes rotate {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.panel {
+    background: rgba(11, 25, 42, .92);
+    border: 1px solid #174b70;
+    border-radius: 13px;
+    padding: 17px;
+    margin: 15px 0;
+    box-shadow: 0 5px 25px #0004;
+}
+
+.panel h3 {
+    color: var(--cyan);
+    margin: 0 0 15px;
+    font-size: 14px;
+    letter-spacing: 1.5px;
+}
+
+.system-line {
+    color: #9bb8ca;
+    font-size: 13px;
+    margin: 10px 0;
+}
+
+#provider {
+    color: var(--green);
+}
+
+.model-card {
+    background: #06111f;
+    border: 1px solid #163a58;
+    border-radius: 9px;
+    padding: 12px;
+    margin-top: 10px;
+}
+
+.model-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.model-list {
+    font-size: 12px;
+    color: #9bb8ca;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+    margin-top: 8px;
+}
+
+.online {
+    color: var(--green);
+}
+
+.offline {
+    color: var(--red);
+}
+
+.pending {
+    color: #ffc76b;
+}
+
+.chat {
+    height: 330px;
+    overflow-y: auto;
+    background: #06111f;
+    border: 1px solid #163a58;
+    border-radius: 9px;
+    padding: 12px;
+    margin: 12px 0;
+    scroll-behavior: smooth;
+}
+
+.msg {
+    padding: 11px;
+    margin: 9px 0;
+    border-radius: 9px;
+    line-height: 1.5;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.user {
+    background: #103654;
+    text-align: right;
+    margin-left: 15%;
+}
+
+.jarvis {
+    background: #102438;
+    border: 1px solid #175078;
+    margin-right: 8%;
+}
+
+.input-area {
+    display: flex;
+    gap: 8px;
+}
+
+input {
+    min-width: 0;
+    flex: 1;
+    background: #06111f;
+    color: white;
+    border: 1px solid #24628c;
+    border-radius: 8px;
+    padding: 13px;
+    font-size: 15px;
+}
+
+button {
+    background: #087bb8;
+    color: white;
+    border: 1px solid #48caff;
+    padding: 12px;
+    border-radius: 9px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .5;
+}
+
+.send {
+    min-width: 75px;
+}
+
+.controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+}
+
+.controls button {
+    flex: 1;
+    min-height: 42px;
+    min-width: 90px;
+}
+
+#mic {
+    background: #123b59;
+}
+
+#testVoice {
+    background: #164c65;
+}
+
+#continuousButton.active {
+    background: #126b53;
+    border-color: var(--green);
+}
+
+#message {
+    min-height: 18px;
+}
+
+footer {
+    padding: 25px;
+    color: #52728b;
+    text-align: center;
+    font-size: 11px;
+}
+
+@media (max-width: 420px) {
+    .logo {
+        font-size: 16px;
+    }
+
+    .reactor {
+        width: 155px;
+        height: 155px;
+    }
+
+    .chat {
+        height: 300px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">JARVIS NEXUS</div>
+    <div class="status" id="systemStatus">● CONECTANDO</div>
+</header>
+
+<main>
+
+    <div class="clock" id="clock">00:00:00</div>
+    <div class="date" id="date">Cargando...</div>
+
+    <div class="reactor" id="reactor">
+        <span>NEXUS</span>
+    </div>
+
+    <div class="panel">
+        <h3>ESTADO DEL SISTEMA</h3>
+
+        <p class="system-line">
+            Interfaz:
+            <span class="online">ONLINE</span>
+        </p>
+
+        <p class="system-line">
+            Servidor:
+            <span id="serverStatus" class="pending">COMPROBANDO</span>
+        </p>
+
+        <p class="system-line">
+            Proveedor activo:
+            <span id="provider">ESPERANDO</span>
+        </p>
+
+        <p class="system-line" id="model">
+            Modelo: Sin conexión
+        </p>
+
+        <p class="system-line" id="lastScan">
+            Último escaneo: Pendiente
+        </p>
+    </div>
+
+    <div class="panel">
+        <h3>MOTORES DE INTELIGENCIA ARTIFICIAL</h3>
+
+        <div class="model-card">
+            <div class="model-title">
+                <span>GOOGLE GEMINI</span>
+                <span id="geminiStatus" class="pending">ESPERANDO</span>
+            </div>
+
+            <div class="model-list" id="geminiModels">
+                Esperando escáner...
+            </div>
+        </div>
+
+        <div class="model-card">
+            <div class="model-title">
+                <span>OPENAI</span>
+                <span id="openaiStatus" class="pending">ESPERANDO</span>
+            </div>
+
+            <div class="model-list" id="openaiModels">
+                Esperando escáner...
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h3>ASISTENTE JARVIS</h3>
+
+        <div class="chat" id="chat">
+            <div class="msg jarvis">
+                JARVIS NEXUS iniciado.
+                Sistemas preparados. Esperando instrucciones.
+            </div>
+        </div>
+
+        <div class="input-area">
+            <input
+                id="userInput"
+                type="text"
+                placeholder="Escribe un mensaje..."
+                autocomplete="off"
+            >
+
+            <button
+                class="send"
+                id="sendButton"
+                onclick="sendMessage()"
+            >
+                ENVIAR
+            </button>
+        </div>
+
+        <div class="controls">
+
+            <button id="mic" onclick="startVoice()">
+                MICRÓFONO
+            </button>
+
+            <button id="voiceButton" onclick="toggleVoice()">
+                VOZ: ACTIVADA
+            </button>
+
+            <button id="testVoice" onclick="testVoice()">
+                PROBAR VOZ
+            </button>
+
+            <button
+                id="continuousButton"
+                onclick="toggleContinuousMode()"
+            >
+                MODO CONTINUO: OFF
+            </button>
+
+        </div>
+
+        <p id="message" class="system-line">
+            Conexión preparada.
+        </p>
+    </div>
+
+</main>
+
+<footer>
+    JARVIS NEXUS v2.3 — MULTI AI SYSTEM
+</footer>
+
+<script>
+const API_URL = "http://127.0.0.1:8000";
+
+let history = [];
+let speakingEnabled = true;
+let busy = false;
+
+let spanishVoice = null;
+let continuousMode = false;
+let continuousRecognition = null;
+let recognitionActive = false;
+let isSpeaking = false;
+let restartPending = false;
+
+const chat = document.getElementById("chat");
+const input = document.getElementById("userInput");
+const sendButton = document.getElementById("sendButton");
+const reactor = document.getElementById("reactor");
+const message = document.getElementById("message");
+
+/* RELOJ */
+
+function updateClock() {
+    const now = new Date();
+
+    document.getElementById("clock").textContent =
+        now.toLocaleTimeString("es-PY");
+
+    document.getElementById("date").textContent =
+        now.toLocaleDateString("es-PY", {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric"
+        });
+}
+
+/* VOCES */
+
+function loadVoices() {
+    if (!("speechSynthesis" in window)) return;
+
+    const voices = speechSynthesis.getVoices();
+
+    spanishVoice =
+        voices.find(v => v.lang.toLowerCase() === "es-py") ||
+        voices.find(v => v.lang.toLowerCase() === "es-mx") ||
+        voices.find(v => v.lang.toLowerCase() === "es-es") ||
+        voices.find(v => v.lang.toLowerCase().startsWith("es")) ||
+        null;
+}
+
+if ("speechSynthesis" in window) {
+    loadVoices();
+
+    speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+/* HABLAR */
+
+function speak(text) {
+    if (!speakingEnabled) {
+        if (continuousMode) {
+            scheduleListening();
+        }
+        return;
+    }
+
+    if (!("speechSynthesis" in window)) {
+        message.textContent =
+            "Este navegador no admite voz sintetizada.";
+        return;
+    }
+
+    if (!text || !text.trim()) return;
+
+    speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+
+    loadVoices();
+
+    if (spanishVoice) {
+        utterance.voice = spanishVoice;
+        utterance.lang = spanishVoice.lang;
+    } else {
+        utterance.lang = "es-ES";
+    }
+
+    utterance.rate = 0.95;
+    utterance.pitch = 0.95;
+    utterance.volume = 1;
+
+    utterance.onstart = function() {
+        isSpeaking = true;
+        message.textContent = "JARVIS está hablando...";
+    };
+
+    utterance.onend = function() {
+        isSpeaking = false;
+        message.textContent = "Respuesta de voz completada.";
+
+        if (continuousMode) {
+            scheduleListening();
+        }
+    };
+
+    utterance.onerror = function(event) {
+        isSpeaking = false;
+
+        message.textContent =
+            "Error de voz: " + event.error;
+
+        if (continuousMode) {
+            scheduleListening();
+        }
+    };
+
+    setTimeout(function() {
+        if (!speakingEnabled) return;
+
+        try {
+            speechSynthesis.resume();
+            speechSynthesis.speak(utterance);
+        } catch (error) {
+            isSpeaking = false;
+            message.textContent =
+                "No se pudo iniciar la reproducción de voz.";
+        }
+    }, 200);
+}
+
+function testVoice() {
+    if (!("speechSynthesis" in window)) {
+        message.textContent =
+            "Tu navegador no admite voz sintetizada.";
+        return;
+    }
+
+    speak(
+        "Hola. Soy JARVIS NEXUS. Mi sistema de voz está funcionando."
+    );
+}
+
+/* ACTIVAR Y DESACTIVAR VOZ */
+
+function toggleVoice() {
+    speakingEnabled = !speakingEnabled;
+
+    document.getElementById("voiceButton").textContent =
+        speakingEnabled
+            ? "VOZ: ACTIVADA"
+            : "VOZ: DESACTIVADA";
+
+    if (!speakingEnabled && "speechSynthesis" in window) {
+        speechSynthesis.cancel();
+        isSpeaking = false;
+        message.textContent = "Voz desactivada.";
+
+        if (continuousMode) {
+            scheduleListening();
+        }
+    } else {
+        message.textContent = "Voz activada.";
+    }
+}
+
+/* MENSAJES */
+
+function addMessage(text, type) {
+    const div = document.createElement("div");
+
+    div.className = "msg " + type;
+    div.textContent = text;
+
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+}
+
+function setBusy(value) {
+    busy = value;
+
+    sendButton.disabled = value;
+    input.disabled = value;
+
+    reactor.classList.toggle("thinking", value);
+
+    document.getElementById("systemStatus").textContent =
+        value
+            ? "● PROCESANDO"
+            : "● SISTEMA ACTIVO";
+}
+
+/* ESTADO DE MODELOS */
+
+function renderProviderStatus(provider, results, statusId, listId) {
+    const statusElement =
+        document.getElementById(statusId);
+
+    const listElement =
+        document.getElementById(listId);
+
+    const entries = Object.entries(results || {});
+
+    const available = entries.filter(
+        ([name, data]) => data.available === true
+    );
+
+    const unavailable = entries.filter(
+        ([name, data]) => data.available === false
+    );
+
+    if (entries.length === 0) {
+        statusElement.textContent = "SIN PRUEBAS";
+        statusElement.className = "pending";
+
+        listElement.textContent =
+            "Todavía no hay resultados.";
+
+        return;
+    }
+
+    if (available.length > 0) {
+        statusElement.textContent =
+            available.length + " DISPONIBLE(S)";
+
+        statusElement.className = "online";
+    } else {
+        statusElement.textContent =
+            "SIN MODELOS CONFIRMADOS";
+
+        statusElement.className = "offline";
+    }
+
+    listElement.textContent = "";
+
+    available.forEach(([name]) => {
+        const line = document.createElement("div");
+
+        line.className = "online";
+        line.textContent =
+            "● " + name + " — DISPONIBLE";
+
+        listElement.appendChild(line);
+    });
+
+    unavailable.forEach(([name, data]) => {
+        const line = document.createElement("div");
+
+        line.className = "offline";
+        line.textContent =
+            "● " + name + " — " + data.state;
+
+        line.title = data.error || "";
+
+        listElement.appendChild(line);
+    });
+}
+
+/* CONSULTAR SERVIDOR */
+
+async function refreshStatus() {
+    try {
+        const response = await fetch(
+            API_URL + "/status",
+            {
+                method: "GET",
+                cache: "no-store"
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                "Servidor HTTP " + response.status
+            );
+        }
+
+        const data = await response.json();
+
+        document.getElementById("serverStatus").textContent =
+            data.scanning
+                ? "ESCANEANDO"
+                : "ONLINE";
+
+        document.getElementById("serverStatus").className =
+            data.scanning
+                ? "pending"
+                : "online";
+
+        document.getElementById("lastScan").textContent =
+            "Último escaneo: " +
+            (data.last_scan || "Pendiente");
+
+        renderProviderStatus(
+            "Gemini",
+            data.gemini,
+            "geminiStatus",
+            "geminiModels"
+        );
+
+        renderProviderStatus(
+            "OpenAI",
+            data.openai,
+            "openaiStatus",
+            "openaiModels"
+        );
+
+        document.getElementById("systemStatus").textContent =
+            "● SISTEMA ACTIVO";
+
+    } catch (error) {
+        document.getElementById("serverStatus").textContent =
+            "SIN CONEXIÓN";
+
+        document.getElementById("serverStatus").className =
+            "offline";
+
+        document.getElementById("systemStatus").textContent =
+            "● SERVIDOR DESCONECTADO";
+    }
+}
+
+/* ENVIAR MENSAJE */
+
+async function sendMessage() {
+    const text = input.value.trim();
+
+    if (!text || busy) return;
+
+    addMessage(text, "user");
+
+    input.value = "";
+
+    setBusy(true);
+
+    message.textContent =
+        "JARVIS está procesando tu solicitud...";
+
+    try {
+        const response = await fetch(
+            API_URL + "/chat",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    message: text,
+                    history: history
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.ok) {
+            throw new Error(
+                data.answer || "Error de conexión"
+            );
+        }
+
+        const answer = data.answer;
+
+        history.push(
+            {
+                role: "user",
+                content: text
+            },
+            {
+                role: "assistant",
+                content: answer
+            }
+        );
+
+        if (history.length > 20) {
+            history = history.slice(-20);
+        }
+
+        addMessage(answer, "jarvis");
+
+        document.getElementById("provider").textContent =
+            data.provider || "CONECTADO";
+
+        document.getElementById("model").textContent =
+            "Modelo: " + (data.model || "Desconocido");
+
+        message.textContent =
+            "Respuesta recibida correctamente.";
+
+        if (speakingEnabled) {
+            speak(answer);
+        } else if (continuousMode) {
+            scheduleListening();
+        }
+
+        refreshStatus();
+
+    } catch (error) {
+        addMessage(
+            "No pude conectarme: " + error.message,
+            "jarvis"
+        );
+
+        message.textContent =
+            "Comprueba que el servidor JARVIS esté encendido.";
+
+    } finally {
+        setBusy(false);
+
+        if (continuousMode && !isSpeaking) {
+            scheduleListening();
+        } else if (!continuousMode) {
+            input.focus();
+        }
+    }
+}
+
+/* RECONOCIMIENTO MANUAL */
+
+function startVoice() {
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        message.textContent =
+            "El reconocimiento de voz no está disponible.";
+
+        return;
+    }
+
+    if (busy || recognitionActive) return;
+
+    if (continuousMode) {
+        message.textContent =
+            "Desactiva el modo continuo para usar el micrófono manual.";
+
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = "es-PY";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognitionActive = true;
+
+    message.textContent = "Escuchando...";
+
+    recognition.onresult = function(event) {
+        input.value =
+            event.results[0][0].transcript;
+
+        sendMessage();
+    };
+
+    recognition.onerror = function(event) {
+        message.textContent =
+            "Error de reconocimiento: " + event.error;
+    };
+
+    recognition.onend = function() {
+        recognitionActive = false;
+
+        document.getElementById("mic").textContent =
+            "MICRÓFONO";
+    };
+
+    document.getElementById("mic").textContent =
+        "ESCUCHANDO...";
+
+    try {
+        recognition.start();
+    } catch (error) {
+        recognitionActive = false;
+
+        document.getElementById("mic").textContent =
+            "MICRÓFONO";
+
+        message.textContent =
+            "No se pudo iniciar el micrófono.";
+    }
+}
+
+/* MODO CONVERSACIÓN CONTINUA */
+
+function toggleContinuousMode() {
+    const button =
+        document.getElementById("continuousButton");
+
+    continuousMode = !continuousMode;
+
+    if (continuousMode) {
+        button.textContent = "MODO CONTINUO: ON";
+        button.classList.add("active");
+
+        message.textContent =
+            "Modo continuo activado. Preparando micrófono...";
+
+        startContinuousListening();
+
+    } else {
+        button.textContent = "MODO CONTINUO: OFF";
+        button.classList.remove("active");
+
+        restartPending = false;
+
+        if (continuousRecognition) {
+            const oldRecognition = continuousRecognition;
+
+            continuousRecognition = null;
+            oldRecognition.onend = null;
+
+            try {
+                oldRecognition.stop();
+            } catch (error) {}
+        }
+
+        recognitionActive = false;
+
+        if ("speechSynthesis" in window) {
+            speechSynthesis.cancel();
+        }
+
+        isSpeaking = false;
+
+        message.textContent =
+            "Modo continuo desactivado.";
+    }
+}
+
+function startContinuousListening() {
+    if (
+        !continuousMode ||
+        busy ||
+        isSpeaking ||
+        recognitionActive
+    ) {
+        return;
+    }
+
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        message.textContent =
+            "Tu navegador no admite reconocimiento de voz.";
+
+        continuousMode = false;
+
+        const button =
+            document.getElementById("continuousButton");
+
+        button.textContent = "MODO CONTINUO: OFF";
+        button.classList.remove("active");
+
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+
+    continuousRecognition = recognition;
+
+    recognition.lang = "es-PY";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function() {
+        recognitionActive = true;
+
+        document.getElementById("mic").textContent =
+            "ESCUCHANDO...";
+
+        message.textContent =
+            "JARVIS está escuchando...";
+    };
+
+    recognition.onresult = function(event) {
+        const transcript =
+            event.results[0][0].transcript.trim();
+
+        if (transcript && continuousMode) {
+            input.value = transcript;
+            sendMessage();
+        }
+    };
+
+    recognition.onerror = function(event) {
+        recognitionActive = false;
+
+        message.textContent =
+            "Micrófono: " + event.error;
+    };
+
+    recognition.onend = function() {
+        recognitionActive = false;
+
+        document.getElementById("mic").textContent =
+            "MICRÓFONO";
+
+        if (
+            continuousMode &&
+            !busy &&
+            !isSpeaking
+        ) {
+            scheduleListening();
+        }
+    };
+
+    try {
+        recognition.start();
+    } catch (error) {
+        recognitionActive = false;
+        scheduleListening();
+    }
+}
+
+function scheduleListening() {
+    if (
+        !continuousMode ||
+        restartPending
+    ) {
+        return;
+    }
+
+    restartPending = true;
+
+    setTimeout(function() {
+        restartPending = false;
+
+        if (
+            continuousMode &&
+            !busy &&
+            !isSpeaking &&
+            !recognitionActive
+        ) {
+            startContinuousListening();
+        }
+    }, 900);
+}
+
+/* EVENTOS */
+
+input.addEventListener("keydown", function(event) {
+    if (event.key === "Enter") {
+        sendMessage();
+    }
+});
+
+/* INICIO */
+
+updateClock();
+refreshStatus();
+loadVoices();
+
+setInterval(updateClock, 1000);
+setInterval(refreshStatus, 10000);
+</script>
+
+</body>
+</html>
