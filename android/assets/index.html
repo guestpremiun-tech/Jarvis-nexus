@@ -743,9 +743,18 @@ async function refreshStatus() {
                 ? "pending"
                 : "online";
 
-        document.getElementById("lastScan").textContent =
-            "Último escaneo: " +
-            (data.last_scan || "Pendiente");
+        const local = data.local;
+        document.getElementById("lastScan").textContent = local
+            ? ("Qwen local: " + (local.ready
+                ? "LISTO"
+                : "EN ESPERA (se inicia al enviar un mensaje)"))
+            : ("Último escaneo: " + (data.last_scan || "Pendiente"));
+
+        if (local) {
+            document.getElementById("provider").textContent = "Local";
+            document.getElementById("model").textContent =
+                "Modelo: " + local.model;
+        }
 
         renderProviderStatus(
             "Gemini",
