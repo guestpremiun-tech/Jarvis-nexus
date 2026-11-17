@@ -8,6 +8,7 @@ import android.os.BatteryManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 
 public class MainActivity extends Activity {
@@ -26,7 +27,21 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new DeviceInfo(), "JarvisDevice");
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            private boolean isTrusted(String url) {
+                return "file:///android_asset/index.html".equals(url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return !isTrusted(url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !isTrusted(request.getUrl().toString());
+            }
+        });
 
         setContentView(webView);
 
