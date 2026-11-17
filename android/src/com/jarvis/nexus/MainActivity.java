@@ -13,11 +13,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognizerIntent;
+import android.speech.RecognitionListener;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.ArrayList;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
     private static final int AUDIO_PERMISSION_REQUEST = 501;
+    private static final int VOICE_PERMISSION_REQUEST = 502;
+    private SpeechRecognizer voiceRecognizer;
+    private boolean voiceActive = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,11 +71,96 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == VOICE_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startNativeVoice();
+            else voiceEvent("error", "Permiso de micrófono denegado");
+            return;
+        }
         if (requestCode == AUDIO_PERMISSION_REQUEST && grantResults.length > 0 &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED) startWakeService();
     }
 
+
+    private void voiceEvent(String type, String value) {
+        if (webView == null) return;
+        String payload = JSONObject.quote(value == null ? "" : value);
+        webView.evaluateJavascript("window.jarvisNativeVoiceEvent && window.jarvisNativeVoiceEvent(" +
+            JSONObject.quote(type) + "," + payload + ")", null);
+    }
+
+    private void stopNativeVoice() {
+        voiceActive = false;
+        if (voiceRecognizer != null) {
+            voiceRecognizer.cancel();
+            voiceRecognizer.destroy();
+            voiceRecognizer = null;
+        }
+    }
+
+    private void startNativeVoice() {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VOICE_PERMISSION_REQUEST);
+            return;
+        }
+        stopNativeVoice();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceEvent("error", "No hay un servicio de reconocimiento de voz disponible");
+            return;
+        }
+        voiceActive = true;
+        voiceRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        voiceRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) { voiceEvent("ready", "Escuchando..."); }
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onPartialResults(Bundle partialResults) {}
+            @Override public void onEvent(int eventType, Bundle params) {}
+            @Override public void onError(int error) {
+                if (!voiceActive) return;
+                voiceEvent("error", "Reconocimiento nativo: código " + error);
+                stopNativeVoice();
+                voiceEvent("end", "");
+            }
+            @Override public void onResults(Bundle results) {
+                if (!voiceActive) return;
+                ArrayList<String> phrases = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                String transcript = phrases != null && !phrases.isEmpty() ? phrases.get(0) : "";
+                stopNativeVoice();
+                if (!transcript.trim().isEmpty()) voiceEvent("result", transcript);
+                voiceEvent("end", "");
+            }
+        });
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PY");
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+        intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        try {
+            voiceRecognizer.startListening(intent);
+            voiceEvent("starting", "");
+        } catch (Exception error) {
+            stopNativeVoice();
+            voiceEvent("error", "No se pudo iniciar el reconocimiento nativo");
+        }
+    }
+
+    @Override protected void onDestroy() {
+        stopNativeVoice();
+        if (webView != null) webView.destroy();
+        super.onDestroy();
+    }
+
     private class DeviceInfo {
+        @JavascriptInterface public void startNativeRecognition() {
+            runOnUiThread(new Runnable() { @Override public void run() { startNativeVoice(); } });
+        }
+        @JavascriptInterface public void stopNativeRecognition() {
+            runOnUiThread(new Runnable() { @Override public void run() { stopNativeVoice(); } });
+        }
+
         @JavascriptInterface
         public void startWakeListening() {
             runOnUiThread(new Runnable() {
