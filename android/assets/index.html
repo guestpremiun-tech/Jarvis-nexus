@@ -988,231 +988,122 @@ function toggleWakeListening() {
         ? "DETENER ESCUCHA JARVIS" : "ACTIVAR ESCUCHA JARVIS";
 }
 
-/* RECONOCIMIENTO MANUAL */
-
-function startVoice() {
-    const SpeechRecognition =
-        window.SpeechRecognition ||
-        window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-        message.textContent =
-            "El reconocimiento de voz no está disponible.";
-
-        return;
-    }
-
-    if (busy || recognitionActive) return;
-
-    if (continuousMode) {
-        message.textContent =
-            "Desactiva el modo continuo para usar el micrófono manual.";
-
-        return;
-    }
-
-    const recognition = new SpeechRecognition();
-
-    recognition.lang = "es-PY";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-
-    recognitionActive = true;
-
-    message.textContent = "Escuchando...";
-
-    recognition.onresult = function(event) {
-        input.value =
-            event.results[0][0].transcript;
-
-        sendMessage();
-    };
-
-    recognition.onerror = function(event) {
-        message.textContent =
-            "Error de reconocimiento: " + event.error;
-    };
-
-    recognition.onend = function() {
-        recognitionActive = false;
-
-        document.getElementById("mic").textContent =
-            "MICRÓFONO";
-    };
-
-    document.getElementById("mic").textContent =
-        "ESCUCHANDO...";
-
-    try {
-        recognition.start();
-    } catch (error) {
-        recognitionActive = false;
-
-        document.getElementById("mic").textContent =
-            "MICRÓFONO";
-
-        message.textContent =
-            "No se pudo iniciar el micrófono.";
-    }
-}
-
-/* MODO CONVERSACIÓN CONTINUA */
-
-function toggleContinuousMode() {
-    const button =
-        document.getElementById("continuousButton");
-
-    continuousMode = !continuousMode;
-
-    if (continuousMode) {
-        button.textContent = "MODO CONTINUO: ON";
-        button.classList.add("active");
-
-        message.textContent =
-            "Modo continuo activado. Preparando micrófono...";
-
-        startContinuousListening();
-
-    } else {
-        button.textContent = "MODO CONTINUO: OFF";
-        button.classList.remove("active");
-
-        restartPending = false;
-
-        if (continuousRecognition) {
-            const oldRecognition = continuousRecognition;
-
-            continuousRecognition = null;
-            oldRecognition.onend = null;
-
-            try {
-                oldRecognition.stop();
-            } catch (error) {}
-        }
-
-        recognitionActive = false;
-
-        if ("speechSynthesis" in window) {
-            speechSynthesis.cancel();
-        }
-
-        isSpeaking = false;
-
-        message.textContent =
-            "Modo continuo desactivado.";
-    }
-}
-
-function startContinuousListening() {
-    if (
-        !continuousMode ||
-        busy ||
-        isSpeaking ||
-        recognitionActive
-    ) {
-        return;
-    }
-
-    const SpeechRecognition =
-        window.SpeechRecognition ||
-        window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-        message.textContent =
-            "Tu navegador no admite reconocimiento de voz.";
-
-        continuousMode = false;
-
-        const button =
-            document.getElementById("continuousButton");
-
-        button.textContent = "MODO CONTINUO: OFF";
-        button.classList.remove("active");
-
-        return;
-    }
-
-    const recognition = new SpeechRecognition();
-
-    continuousRecognition = recognition;
-
-    recognition.lang = "es-PY";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onstart = function() {
+/* RECONOCIMIENTO NATIVO ANDROID Y FALLBACK WEB */
+let nativeRecognitionInUse = false;
+let nativeRetryCount = 0;
+window.jarvisNativeVoiceEvent = function(type, value) {
+    if (type === "ready") {
         recognitionActive = true;
-
-        document.getElementById("mic").textContent =
-            "ESCUCHANDO...";
-
-        message.textContent =
-            "JARVIS está escuchando...";
-    };
-
-    recognition.onresult = function(event) {
-        const transcript =
-            event.results[0][0].transcript.trim();
-
-        if (transcript && continuousMode) {
-            input.value = transcript;
+        message.textContent = "JARVIS está escuchando...";
+        document.getElementById("mic").textContent = "ESCUCHANDO...";
+    } else if (type === "result") {
+        recognitionActive = false;
+        nativeRetryCount = 0;
+        if (value && (continuousMode || nativeRecognitionInUse)) {
+            input.value = value;
             sendMessage();
         }
-    };
-
-    recognition.onerror = function(event) {
+    } else if (type === "error") {
         recognitionActive = false;
-
-        message.textContent =
-            "Micrófono: " + event.error;
-    };
-
-    recognition.onend = function() {
+        message.textContent = value;
+        if (continuousMode) nativeRetryCount++;
+    } else if (type === "end") {
         recognitionActive = false;
-
-        document.getElementById("mic").textContent =
-            "MICRÓFONO";
-
-        if (
-            continuousMode &&
-            !busy &&
-            !isSpeaking
-        ) {
-            scheduleListening();
-        }
-    };
-
-    try {
-        recognition.start();
-    } catch (error) {
-        recognitionActive = false;
-        scheduleListening();
+        nativeRecognitionInUse = false;
+        document.getElementById("mic").textContent = "MICRÓFONO";
+        if (continuousMode && !busy && !isSpeaking) scheduleListening();
     }
+};
+function hasNativeVoice() {
+    return !!(window.JarvisDevice &&
+        typeof window.JarvisDevice.startNativeRecognition === "function");
 }
-
-function scheduleListening() {
-    if (
-        !continuousMode ||
-        restartPending
-    ) {
+function startVoice() {
+    if (busy || recognitionActive || continuousMode) return;
+    if (hasNativeVoice()) {
+        nativeRecognitionInUse = true;
+        recognitionActive = true;
+        message.textContent = "Iniciando micrófono Android...";
+        window.JarvisDevice.startNativeRecognition();
         return;
     }
-
+    startWebRecognition(false);
+}
+function toggleContinuousMode() {
+    const button = document.getElementById("continuousButton");
+    continuousMode = !continuousMode;
+    button.textContent = continuousMode ? "MODO CONTINUO: ON" : "MODO CONTINUO: OFF";
+    button.classList.toggle("active", continuousMode);
+    if (continuousMode) {
+        nativeRetryCount = 0;
+        message.textContent = "Modo continuo activado.";
+        startContinuousListening();
+    } else {
+        restartPending = false;
+        if (hasNativeVoice()) window.JarvisDevice.stopNativeRecognition();
+        if (continuousRecognition) {
+            continuousRecognition.onend = null;
+            try { continuousRecognition.abort(); } catch (error) {}
+            continuousRecognition = null;
+        }
+        recognitionActive = false;
+        document.getElementById("mic").textContent = "MICRÓFONO";
+        message.textContent = "Modo continuo desactivado.";
+    }
+}
+function startContinuousListening() {
+    if (!continuousMode || busy || isSpeaking || recognitionActive) return;
+    if (hasNativeVoice()) {
+        if (nativeRetryCount >= 5) {
+            continuousMode = false;
+            document.getElementById("continuousButton").textContent = "MODO CONTINUO: OFF";
+            document.getElementById("continuousButton").classList.remove("active");
+            message.textContent = "Reconocimiento detenido tras varios errores.";
+            return;
+        }
+        recognitionActive = true;
+        window.JarvisDevice.startNativeRecognition();
+    } else startWebRecognition(true);
+}
+function startWebRecognition(continuous) {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        message.textContent = "Reconocimiento de voz no disponible.";
+        return;
+    }
+    const recognition = new SpeechRecognition();
+    if (continuous) continuousRecognition = recognition;
+    recognition.lang = "es-PY";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognitionActive = true;
+    recognition.onresult = function(event) {
+        input.value = event.results[0][0].transcript;
+        sendMessage();
+    };
+    recognition.onerror = function(event) {
+        message.textContent = "Error de reconocimiento: " + event.error;
+    };
+    recognition.onend = function() {
+        recognitionActive = false;
+        document.getElementById("mic").textContent = "MICRÓFONO";
+        if (continuousMode) scheduleListening();
+    };
+    document.getElementById("mic").textContent = "ESCUCHANDO...";
+    try { recognition.start(); } catch (error) {
+        recognitionActive = false;
+        message.textContent = "No se pudo iniciar el micrófono.";
+    }
+}
+function scheduleListening() {
+    if (!continuousMode || restartPending) return;
     restartPending = true;
-
     setTimeout(function() {
         restartPending = false;
-
-        if (
-            continuousMode &&
-            !busy &&
-            !isSpeaking &&
-            !recognitionActive
-        ) {
+        if (continuousMode && !busy && !isSpeaking && !recognitionActive) {
             startContinuousListening();
         }
-    }, 900);
+    }, hasNativeVoice() ? 3500 : 1200);
 }
 
 /* EVENTOS */
