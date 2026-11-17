@@ -369,6 +369,7 @@ footer{letter-spacing:2px;text-transform:uppercase}
 </head>
 
 <body>
+<div id="nativeModelTools" style="display:none;position:fixed;bottom:12px;right:12px;z-index:10"><button type="button" onclick="importQwenModel()" style="background:#082b42;color:#8eeaff;border:1px solid #2dcaff;border-radius:10px;padding:10px">IMPORTAR QWEN GGUF</button></div>
 
 <header>
     <div class="logo">JARVIS NEXUS</div>
@@ -872,8 +873,20 @@ function batteryAnswer(text) {
     }
 }
 
+/* Import a GGUF through Android's file picker. */
+function importQwenModel() {
+    if (!window.JarvisDevice || typeof window.JarvisDevice.importNativeModel !== "function") {
+        message.textContent = "La importación de modelos requiere la APK Android.";
+        return;
+    }
+    window.JarvisDevice.importNativeModel();
+}
 /* Callback from the optional in-process llama.cpp engine. */
 window.jarvisNativeAiEvent = function(type, value) {
+    if (type === "importing" || type === "imported") {
+        message.textContent = value;
+        return;
+    }
     if (type === "result") {
         const answer = value || "No se obtuvo respuesta del modelo.";
         history.push({role:"assistant",content:answer});
@@ -1208,6 +1221,10 @@ void main(){
     frame=requestAnimationFrame(draw);
 })();
 
+/* Show import control only in the native APK. */
+if (window.JarvisDevice && typeof window.JarvisDevice.importNativeModel === "function") {
+    document.getElementById("nativeModelTools").style.display = "block";
+}
 /* INICIO */
 
 updateClock();
