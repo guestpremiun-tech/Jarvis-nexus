@@ -321,6 +321,46 @@ footer {
         height: 300px;
     }
 }
+
+/* NEXUS HOLOGRAPHIC HUD — original cinematic interface */
+:root{--bg:#020812;--panel:#061728;--cyan:#62e8ff;--blue:#168dce;--green:#72f6d8;--red:#ff667c;--text:#d8f7ff;--muted:#6a9db5}
+body{background:radial-gradient(ellipse at 50% 20%,#0a3653 0%,transparent 45%),repeating-linear-gradient(0deg,transparent 0px,transparent 39px,#16425a22 40px),repeating-linear-gradient(90deg,transparent 0px,transparent 39px,#16425a22 40px),#020812;font-family:Arial,sans-serif;letter-spacing:.35px}
+body:before{content:"";pointer-events:none;position:fixed;inset:0;background:linear-gradient(transparent 50%,#0008 50%);background-size:100% 4px;opacity:.15;z-index:20}
+header{background:linear-gradient(90deg,#05121feF,#09253cef,#05121fef);border-bottom:1px solid #2c9ccc;box-shadow:0 0 30px #008cff33;padding:17px 15px}
+.logo{font-size:19px;color:#b0f4ff;text-shadow:0 0 15px #28cfff;letter-spacing:3px}
+.status{font-size:10px;letter-spacing:1px;text-align:right}
+main{max-width:980px;padding:10px 13px}
+.clock{font-size:26px;font-weight:300;letter-spacing:5px;margin-top:14px}
+.date{text-transform:uppercase;letter-spacing:2px;font-size:10px}
+.hud-topline{display:flex;justify-content:space-between;gap:10px;color:#64c9e8;font-size:10px;letter-spacing:2px;margin:16px 2px 0}
+.hud-topline span:last-child{color:#f6b95f}
+.reactor-wrap{position:relative;width:260px;height:260px;margin:17px auto 25px;display:grid;place-items:center;filter:drop-shadow(0 0 16px #00aaff55)}
+.reactor-wrap:before,.reactor-wrap:after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.reactor-wrap:before{inset:0;border:2px dashed #33b9edaa;border-left-color:transparent;animation:rotate 25s linear infinite}
+.reactor-wrap:after{inset:15px;border:1px solid #70e9ff88;border-top:4px solid #ffb75d;animation:rotate 13s linear infinite reverse}
+.reactor{width:185px;height:185px;margin:0;z-index:1;border:2px solid #65e7ff;border-radius:50%;background:radial-gradient(circle,#155e83aa 0%,#04283a 44%,#041220 70%);box-shadow:0 0 30px #00baff99,inset 0 0 30px #00aaff77;animation:pulse 3s infinite}
+.reactor:before{inset:10px;border:2px dotted #8cf4ff}
+.reactor:after{inset:30px;border:3px solid #56dfff;animation:rotate 10s linear infinite}
+.reactor span{font-size:19px;font-weight:700;letter-spacing:4px;text-shadow:0 0 12px #8af6ff}
+.hud-core-caption{text-align:center;font-size:10px;letter-spacing:3px;color:#9bd6e6;margin:-12px 0 22px}
+.panel{position:relative;background:linear-gradient(135deg,#08283bb8,#06101de8);border:1px solid #297da5;border-radius:3px;box-shadow:inset 0 0 30px #0088cc0d,0 0 18px #0088cc14;padding:16px;margin:13px 0;clip-path:polygon(0 0,calc(100% - 13px) 0,100% 13px,100% 100%,13px 100%,0 calc(100% - 13px))}
+.panel:before{content:"";position:absolute;top:0;left:0;width:45px;border-top:2px solid #8beeff}
+.panel h3{font-size:12px;letter-spacing:2.5px;color:#85e8ff;border-bottom:1px solid #1d5575;padding-bottom:10px}
+.system-line{font-size:12px}
+.model-card{background:#061b2b88;border-color:#266181;border-radius:2px}
+.model-title{color:#b3f3ff;letter-spacing:1px}
+.chat{background:#030e1c;border-color:#2a759b;border-radius:2px;box-shadow:inset 0 0 25px #008aff10}
+.msg{border-radius:2px;font-size:13px}
+.msg.jarvis{border-left:3px solid #3ad7ff;background:#0a2a3e}
+.msg.user{border-right:3px solid #ffba65;background:#1a2b3c}
+input{background:#020e1a;border-radius:2px;border-color:#3686aa;font-family:inherit}
+button{background:linear-gradient(180deg,#0a4765,#062538);border:1px solid #49caff;border-radius:2px;color:#c8f7ff;letter-spacing:1px;font-weight:600;box-shadow:inset 0 0 10px #1c9cd322}
+button:active{background:#1476a1}
+.send{background:#11638a}
+footer{letter-spacing:2px;text-transform:uppercase}
+@media(min-width:720px){main{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}.clock,.date,.hud-topline,.reactor-wrap,.hud-core-caption{grid-column:1/-1}.panel:last-of-type{grid-column:1/-1}.reactor-wrap{width:300px;height:300px}.reactor{width:210px;height:210px}}
+@media(max-width:420px){.reactor-wrap{width:235px;height:235px}.reactor{width:170px;height:170px}.logo{font-size:16px}.controls button{min-width:125px}}
+
 </style>
 </head>
 
@@ -336,9 +376,9 @@ footer {
     <div class="clock" id="clock">00:00:00</div>
     <div class="date" id="date">Cargando...</div>
 
-    <div class="reactor" id="reactor">
-        <span>NEXUS</span>
-    </div>
+    <div class="hud-topline"><span>HOLOGRAPHIC INTERFACE // 01</span><span>ARC CORE ACTIVE</span></div>
+    <div class="reactor-wrap"><div class="reactor" id="reactor"><span>J.A.R.V.I.S.</span></div></div>
+    <div class="hud-core-caption">NEXUS // INTERFAZ DE COMANDO</div>
 
     <div class="panel">
         <h3>ESTADO DEL SISTEMA</h3>
@@ -455,7 +495,7 @@ footer {
 </main>
 
 <footer>
-    JARVIS NEXUS v2.3 — MULTI AI SYSTEM
+    JARVIS NEXUS // HOLOGRAPHIC COMMAND SYSTEM
 </footer>
 
 <script>
