@@ -408,7 +408,9 @@ footer{letter-spacing:2px;text-transform:uppercase}
     </div>
 
     <div class="panel">
-        <h3>MOTORES DE INTELIGENCIA ARTIFICIAL</h3>
+        <h3>NUCLEO DE INTELIGENCIA // QWEN LOCAL</h3>
+        <div class="model-card"><div class="model-title"><span>QWEN // MOTOR LOCAL</span><span id="qwenStatus" class="pending">COMPROBANDO</span></div><div class="model-list" id="qwenDetails">Verificando llama.cpp y modelo GGUF...</div></div>
+        <h3 style="margin-top:20px">MOTORES EN LA NUBE // OPCIONALES</h3>
 
         <div class="model-card">
             <div class="model-title">
@@ -791,6 +793,21 @@ async function refreshStatus() {
             "Último escaneo: " +
             (data.last_scan || "Pendiente");
 
+        const local = data.local || {};
+        const localReady = local.model_installed && local.engine_installed;
+        document.getElementById("qwenStatus").textContent =
+            local.engine_running ? "ACTIVO" : (localReady ? "LISTO" : "NO CONFIGURADO");
+        document.getElementById("qwenStatus").className =
+            local.engine_running ? "online" : (localReady ? "pending" : "offline");
+        document.getElementById("qwenDetails").textContent =
+            "Modelo: " + (local.model || "Qwen GGUF") +
+            " | Archivo: " + (local.model_installed ? "detectado" : "faltante") +
+            " | llama.cpp: " + (local.engine_installed ? "detectado" : "faltante") +
+            " | Motor: " + (local.engine_running ? "ejecutándose" : "en espera") +
+            " | Entorno: Termux (servidor local)";
+        document.getElementById("provider").textContent = "Qwen local";
+        document.getElementById("model").textContent = "Modelo: " + (local.model || "Qwen GGUF");
+
         renderProviderStatus(
             "Gemini",
             data.gemini,
@@ -809,6 +826,9 @@ async function refreshStatus() {
             "● SISTEMA ACTIVO";
 
     } catch (error) {
+        document.getElementById("qwenStatus").textContent = "DESCONECTADO";
+        document.getElementById("qwenStatus").className = "offline";
+        document.getElementById("qwenDetails").textContent = "Inicia el servidor local en Termux para usar Qwen.";
         document.getElementById("serverStatus").textContent =
             "SIN CONEXIÓN";
 
