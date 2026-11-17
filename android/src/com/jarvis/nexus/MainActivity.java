@@ -20,6 +20,9 @@ import android.os.Handler;
 import android.os.Looper;
 import java.util.ArrayList;
 import org.json.JSONObject;
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
@@ -28,6 +31,18 @@ public class MainActivity extends Activity {
     private static final int VOICE_PERMISSION_REQUEST = 502;
     private SpeechRecognizer voiceRecognizer;
     private boolean voiceActive = false;
+    private final ExecutorService inferenceQueue = Executors.newSingleThreadExecutor();
+    private volatile boolean localModelLoaded = false;
+    private static final boolean NATIVE_AI_AVAILABLE;
+    static {
+        boolean loaded = false;
+        try { System.loadLibrary("jarvis_llama"); loaded = true; }
+        catch (UnsatisfiedLinkError error) { loaded = false; }
+        NATIVE_AI_AVAILABLE = loaded;
+    }
+    private static native boolean nativeLoadModel(String path);
+    private static native String nativeGenerate(String prompt, int maxTokens);
+    private static native void nativeUnloadModel();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -149,11 +164,48 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopNativeVoice();
+        inferenceQueue.shutdown();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
 
+    private void aiEvent(String type, String value) {
+        final String js = "window.jarvisNativeAiEvent && window.jarvisNativeAiEvent(" +
+            JSONObject.quote(type) + "," + JSONObject.quote(value == null ? "" : value) + ")";
+        runOnUiThread(new Runnable() {
+            @Override public void run() { if (webView != null) webView.evaluateJavascript(js, null); }
+        });
+    }
+
     private class DeviceInfo {
+        @JavascriptInterface public boolean isNativeAiAvailable() {
+            return NATIVE_AI_AVAILABLE;
+        }
+        @JavascriptInterface public boolean hasNativeModel() {
+            return new File(getFilesDir(), "models/jarvis-qwen.gguf").isFile();
+        }
+        @JavascriptInterface public void askNativeAi(final String prompt) {
+            if (!NATIVE_AI_AVAILABLE) { aiEvent("error", "Motor llama.cpp no incluido en esta compilación."); return; }
+            inferenceQueue.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        File model = new File(getFilesDir(), "models/jarvis-qwen.gguf");
+                        if (!model.isFile()) { aiEvent("error", "Modelo GGUF no instalado dentro de la aplicación."); return; }
+                        if (!localModelLoaded) {
+                            if (!nativeLoadModel(model.getAbsolutePath())) {
+                                aiEvent("error", "No se pudo cargar el modelo GGUF."); return;
+                            }
+                            localModelLoaded = true;
+                        }
+                        String answer = nativeGenerate(prompt, 192);
+                        aiEvent("result", answer == null ? "" : answer);
+                    } catch (Throwable error) {
+                        aiEvent("error", "Fallo del motor de IA: " + error.getClass().getSimpleName());
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface public void startNativeRecognition() {
             runOnUiThread(new Runnable() { @Override public void run() { startNativeVoice(); } });
         }
