@@ -68,18 +68,24 @@ public class MainActivity extends Activity {
     private class DeviceInfo {
         @JavascriptInterface
         public void startWakeListening() {
-            runOnUiThread(() -> {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
                 if (Build.VERSION.SDK_INT >= 23 &&
                     (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
                      checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)) {
                     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, AUDIO_PERMISSION_REQUEST);
                 } else startWakeService();
+                }
             });
         }
 
         @JavascriptInterface
         public void stopWakeListening() {
-            runOnUiThread(() -> stopService(new Intent(MainActivity.this, WakeService.class)));
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    stopService(new Intent(MainActivity.this, WakeService.class));
+                }
+            });
         }
 
         @JavascriptInterface
