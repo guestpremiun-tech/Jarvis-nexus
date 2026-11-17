@@ -422,6 +422,10 @@ footer {
 
         <div class="controls">
 
+            <button id="wakeButton" onclick="toggleWakeListening()">
+                ACTIVAR ESCUCHA JARVIS
+            </button>
+
             <button id="mic" onclick="startVoice()">
                 MICRÓFONO
             </button>
@@ -902,6 +906,26 @@ async function sendMessage() {
             input.focus();
         }
     }
+}
+
+/* ESCUCHA NATIVA EN SEGUNDO PLANO: ACTIVACIÓN EXPLÍCITA */
+let wakeListening = false;
+function toggleWakeListening() {
+    if (!window.JarvisDevice ||
+        typeof window.JarvisDevice.startWakeListening !== "function") {
+        message.textContent = "Disponible en la APK Android actualizada.";
+        return;
+    }
+    wakeListening = !wakeListening;
+    if (wakeListening) {
+        window.JarvisDevice.startWakeListening();
+        message.textContent = "Solicitando escucha. Comprueba el permiso y la notificación Android.";
+    } else {
+        window.JarvisDevice.stopWakeListening();
+        message.textContent = "Escucha detenida.";
+    }
+    document.getElementById("wakeButton").textContent = wakeListening
+        ? "DETENER ESCUCHA JARVIS" : "ACTIVAR ESCUCHA JARVIS";
 }
 
 /* RECONOCIMIENTO MANUAL */
