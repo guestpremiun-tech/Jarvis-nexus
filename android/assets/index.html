@@ -766,14 +766,15 @@ function renderProviderStatus(provider, results, statusId, listId) {
 /* CONSULTAR SERVIDOR */
 
 async function refreshStatus() {
+    if (window.JarvisDevice &&
+        typeof window.JarvisDevice.isNativeAiAvailable === "function" &&
+        window.JarvisDevice.isNativeAiAvailable() &&
+        window.JarvisDevice.hasNativeModel()) {
+        window.JarvisDevice.askNativeAi(text);
+        return;
+    }
+
     try {
-        if (window.JarvisDevice &&
-            typeof window.JarvisDevice.isNativeAiAvailable === "function" &&
-            window.JarvisDevice.isNativeAiAvailable() &&
-            window.JarvisDevice.hasNativeModel()) {
-            window.JarvisDevice.askNativeAi(text);
-            return;
-        }
         const response = await fetch(
             API_URL + "/status",
             {
