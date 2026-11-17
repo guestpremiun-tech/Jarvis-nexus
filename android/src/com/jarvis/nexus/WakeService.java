@@ -115,10 +115,12 @@ public class WakeService extends Service implements RecognitionListener {
         }
     }
 
-    private void rearm() {
+    private void rearm() { rearmAfter(3500); }
+
+    private void rearmAfter(long delayMs) {
         if (running && !speaking) {
             handler.removeCallbacks(retry);
-            handler.postDelayed(retry, 1500);
+            handler.postDelayed(retry, delayMs);
         }
     }
 
@@ -280,7 +282,18 @@ public class WakeService extends Service implements RecognitionListener {
         } else rearm();
     }
 
-    @Override public void onError(int error) { rearm(); }
+    @Override public void onError(int error) {
+        // Avoid rapid Google recognizer restarts after silence or transient errors.
+        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+            rearmAfter(6000);
+        } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                   error == SpeechRecognizer.ERROR_CLIENT) {
+            rearmAfter(8000);
+        } else {
+            rearmAfter(5000);
+        }
+    }
     @Override public void onEndOfSpeech() {}
     @Override public void onReadyForSpeech(Bundle params) {}
     @Override public void onBeginningOfSpeech() {}
