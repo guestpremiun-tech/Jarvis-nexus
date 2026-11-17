@@ -38,7 +38,9 @@ public class WakeService extends Service implements RecognitionListener {
     private boolean awaitingCommand;
     private String flashlightCameraId;
     private boolean flashlightOn;
-    private final Runnable commandTimeout = () -> { awaitingCommand = false; };
+    private final Runnable commandTimeout = new Runnable() {
+        @Override public void run() { awaitingCommand = false; }
+    };
     private final Runnable retry = new Runnable() {
         @Override public void run() { listen(); }
     };
@@ -51,9 +53,11 @@ public class WakeService extends Service implements RecognitionListener {
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .createNotificationChannel(channel);
         }
-        tts = new TextToSpeech(this, status -> {
-            if (status == TextToSpeech.SUCCESS && tts != null)
-                tts.setLanguage(new Locale("es", "PY"));
+        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+            @Override public void onInit(int status) {
+                if (status == TextToSpeech.SUCCESS && tts != null)
+                    tts.setLanguage(new Locale("es", "PY"));
+            }
         });
     }
 
@@ -234,7 +238,12 @@ public class WakeService extends Service implements RecognitionListener {
         speaking = true;
         if (tts != null) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply");
         long pause = Math.max(2200, Math.min(8500, answer.length() * 95L));
-        handler.postDelayed(() -> { speaking = false; rearm(); }, pause);
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                speaking = false;
+                rearm();
+            }
+        }, pause);
     }
 
     @Override public void onResults(Bundle results) {
