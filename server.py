@@ -2,6 +2,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from core import ask_jarvis, get_status
+from local_engine import get_local_status
 
 
 class JarvisHandler(BaseHTTPRequestHandler):
@@ -36,7 +37,9 @@ class JarvisHandler(BaseHTTPRequestHandler):
     # CONSULTAR ESTADO DE LOS MODELOS
     def do_GET(self):
         if self.path == "/status":
-            self.send_json(get_status())
+            status = get_status()
+            status["local"] = get_local_status()
+            self.send_json(status)
 
         elif self.path == "/":
             self.send_json({
