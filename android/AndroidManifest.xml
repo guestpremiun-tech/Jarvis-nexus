@@ -8,7 +8,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
+        <package android:name="com.google.android.youtube"/>
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.android.chrome"/>
+        <package android:name="com.spotify.music"/>
+    </queries>
 
     <application
         android:label="JARVIS NEXUS"

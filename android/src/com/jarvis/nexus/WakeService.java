@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.os.BatteryManager;
 import android.media.AudioManager;
 import android.hardware.camera2.CameraManager;
@@ -141,10 +142,48 @@ public class WakeService extends Service implements RecognitionListener {
         }
     }
 
+    private String openKnownApp(String normalized) {
+        String app = null;
+        String packageName = null;
+        if (normalized.contains("youtube")) {
+            app = "YouTube"; packageName = "com.google.android.youtube";
+        } else if (normalized.contains("whatsapp")) {
+            app = "WhatsApp"; packageName = "com.whatsapp";
+        } else if (normalized.contains("chrome")) {
+            app = "Chrome"; packageName = "com.android.chrome";
+        } else if (normalized.contains("spotify")) {
+            app = "Spotify"; packageName = "com.spotify.music";
+        } else if (normalized.contains("ajustes") || normalized.contains("configuracion")) {
+            try {
+                Intent settings = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(settings);
+                return "Abriendo ajustes.";
+            } catch (Exception e) {
+                return "No pude abrir los ajustes.";
+            }
+        }
+        if (packageName == null) return "No reconozco esa aplicación todavía.";
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch == null) return "No encuentro " + app + " instalada.";
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            return "Abriendo " + app + ".";
+        } catch (Exception e) {
+            return "Android no permitió abrir " + app + " desde segundo plano.";
+        }
+    }
+
     private String handleCommand(String phrase) {
         String normalized = java.text.Normalizer.normalize(
             phrase.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
             .replaceAll("[\\p{M}]", "");
+        if (normalized.startsWith("abre ") || normalized.startsWith("abrir ") ||
+            normalized.startsWith("abri ") || normalized.startsWith("inicia ") ||
+            normalized.startsWith("ejecuta ")) {
+            return openKnownApp(normalized);
+        }
         if (normalized.contains("linterna") || normalized.contains("flash")) {
             if (normalized.contains("enciende") || normalized.contains("prende") ||
                 normalized.contains("activa")) return setFlashlight(true);
