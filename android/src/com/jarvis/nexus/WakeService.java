@@ -5,6 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
@@ -26,6 +30,8 @@ public class WakeService extends Service implements RecognitionListener {
     private TextToSpeech tts;
     private boolean running;
     private boolean speaking;
+    private boolean awaitingCommand;
+    private final Runnable commandTimeout = () -> { awaitingCommand = false; };
     private final Runnable retry = new Runnable() {
         @Override public void run() { listen(); }
     };
@@ -105,23 +111,64 @@ public class WakeService extends Service implements RecognitionListener {
         }
     }
 
+    private String handleCommand(String phrase) {
+        String normalized = java.text.Normalizer.normalize(
+            phrase.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+            .replaceAll("[\\p{M}]", "");
+        if (normalized.contains("bateria") || normalized.contains("cuanta carga")) {
+            Intent battery = registerReceiver(
+                null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) return "No pude consultar la batería.";
+            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            if (level < 0 || scale <= 0) return "No pude consultar la batería.";
+            return "Tu batería está al " + Math.round(level * 100f / scale) + " por ciento.";
+        }
+        if (normalized.contains("hora")) {
+            String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+            return "Son las " + time;
+        }
+        return "Todavía no tengo esa orden disponible.";
+    }
+
+    private void sayThenListen(String answer) {
+        speaking = true;
+        if (tts != null) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply");
+        long pause = Math.max(2200, Math.min(8500, answer.length() * 95L));
+        handler.postDelayed(() -> { speaking = false; rearm(); }, pause);
+    }
+
     @Override public void onResults(Bundle results) {
         ArrayList<String> phrases = results.getStringArrayList(
             SpeechRecognizer.RESULTS_RECOGNITION);
+        if (awaitingCommand) {
+            awaitingCommand = false;
+            handler.removeCallbacks(commandTimeout);
+            if (phrases != null && !phrases.isEmpty()) {
+                sayThenListen(handleCommand(phrases.get(0)));
+            } else rearm();
+            return;
+        }
         boolean detected = false;
+        String inlineCommand = "";
         if (phrases != null) for (String phrase : phrases) {
-            if (phrase.toLowerCase(Locale.ROOT).contains("jarvis")) {
+            String lower = phrase.toLowerCase(Locale.ROOT);
+            int pos = lower.indexOf("jarvis");
+            if (pos >= 0) {
                 detected = true;
+                inlineCommand = phrase.substring(pos + "jarvis".length()).trim();
                 break;
             }
         }
         if (detected) {
-            speaking = true;
-            if (tts != null) {
-                tts.speak("Te escucho", TextToSpeech.QUEUE_FLUSH, null, "wake");
+            if (!inlineCommand.isEmpty()) {
+                sayThenListen(handleCommand(inlineCommand));
+            } else {
+                awaitingCommand = true;
+                handler.removeCallbacks(commandTimeout);
+                handler.postDelayed(commandTimeout, 12000);
+                sayThenListen("Te escucho");
             }
-            // Pausa para evitar que el reconocedor escuche la respuesta de JARVIS.
-            handler.postDelayed(() -> { speaking = false; rearm(); }, 2300);
         } else rearm();
     }
 
