@@ -21,6 +21,9 @@ import android.os.Looper;
 import java.util.ArrayList;
 import org.json.JSONObject;
 import java.io.File;
+import java.io.InputStream;
+import java.io.FileOutputStream;
+import android.net.Uri;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -29,6 +32,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private static final int AUDIO_PERMISSION_REQUEST = 501;
     private static final int VOICE_PERMISSION_REQUEST = 502;
+    private static final int MODEL_PICK_REQUEST = 503;
     private SpeechRecognizer voiceRecognizer;
     private boolean voiceActive = false;
     private final ExecutorService inferenceQueue = Executors.newSingleThreadExecutor();
@@ -169,6 +173,43 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != MODEL_PICK_REQUEST || resultCode != RESULT_OK || data == null) return;
+        final Uri uri = data.getData();
+        if (uri == null) return;
+        aiEvent("importing", "Importando modelo GGUF...");
+        inferenceQueue.execute(new Runnable() {
+            @Override public void run() {
+                File directory = new File(getFilesDir(), "models");
+                if (!directory.exists() && !directory.mkdirs()) {
+                    aiEvent("error", "No se pudo crear el directorio del modelo."); return;
+                }
+                File destination = new File(directory, "jarvis-qwen.gguf");
+                File temporary = new File(directory, "jarvis-qwen.gguf.tmp");
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(temporary)) {
+                    if (in == null) throw new java.io.IOException("Archivo inaccesible");
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    long bytes = 0;
+                    while ((n = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, n);
+                        bytes += n;
+                    }
+                    out.getFD().sync();
+                    if (bytes < 1024 * 1024) throw new java.io.IOException("GGUF demasiado pequeño");
+                    if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el modelo");
+                    if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el modelo");
+                    aiEvent("imported", "Modelo importado (" + (bytes / 1048576) + " MB).");
+                } catch (Exception error) {
+                    temporary.delete();
+                    aiEvent("error", "Error importando GGUF: " + error.getMessage());
+                }
+            }
+        });
+    }
+
     private void aiEvent(String type, String value) {
         final String js = "window.jarvisNativeAiEvent && window.jarvisNativeAiEvent(" +
             JSONObject.quote(type) + "," + JSONObject.quote(value == null ? "" : value) + ")";
@@ -178,6 +219,17 @@ public class MainActivity extends Activity {
     }
 
     private class DeviceInfo {
+        @JavascriptInterface public void importNativeModel() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    picker.setType("*/*");
+                    picker.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(picker, MODEL_PICK_REQUEST);
+                }
+            });
+        }
+
         @JavascriptInterface public boolean isNativeAiAvailable() {
             return NATIVE_AI_AVAILABLE;
         }
