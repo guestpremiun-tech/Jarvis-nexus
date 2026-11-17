@@ -8,6 +8,9 @@ import android.app.Service;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.media.AudioManager;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraAccessException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import android.content.Intent;
@@ -32,6 +35,8 @@ public class WakeService extends Service implements RecognitionListener {
     private boolean running;
     private boolean speaking;
     private boolean awaitingCommand;
+    private String flashlightCameraId;
+    private boolean flashlightOn;
     private final Runnable commandTimeout = () -> { awaitingCommand = false; };
     private final Runnable retry = new Runnable() {
         @Override public void run() { listen(); }
@@ -112,10 +117,40 @@ public class WakeService extends Service implements RecognitionListener {
         }
     }
 
+    private String setFlashlight(boolean enabled) {
+        if (Build.VERSION.SDK_INT < 23) return "La linterna no está disponible en esta versión de Android.";
+        CameraManager cameras = (CameraManager) getSystemService(CAMERA_SERVICE);
+        if (cameras == null) return "No pude acceder a la linterna.";
+        try {
+            if (flashlightCameraId == null) {
+                for (String id : cameras.getCameraIdList()) {
+                    Boolean hasFlash = cameras.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    if (Boolean.TRUE.equals(hasFlash)) {
+                        flashlightCameraId = id;
+                        break;
+                    }
+                }
+            }
+            if (flashlightCameraId == null) return "Este dispositivo no tiene una linterna compatible.";
+            cameras.setTorchMode(flashlightCameraId, enabled);
+            flashlightOn = enabled;
+            return enabled ? "Linterna encendida." : "Linterna apagada.";
+        } catch (CameraAccessException | SecurityException | IllegalArgumentException e) {
+            return "No pude cambiar la linterna. Puede estar ocupada por otra aplicación.";
+        }
+    }
+
     private String handleCommand(String phrase) {
         String normalized = java.text.Normalizer.normalize(
             phrase.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
             .replaceAll("[\\p{M}]", "");
+        if (normalized.contains("linterna") || normalized.contains("flash")) {
+            if (normalized.contains("enciende") || normalized.contains("prende") ||
+                normalized.contains("activa")) return setFlashlight(true);
+            if (normalized.contains("apaga") || normalized.contains("desactiva")) return setFlashlight(false);
+            return "Di enciende la linterna o apaga la linterna.";
+        }
         AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         if (normalized.contains("volumen") || normalized.contains("silencia") ||
             normalized.contains("sin sonido") || normalized.contains("mute")) {
