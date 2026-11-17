@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
+import android.media.AudioManager;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import android.content.Intent;
@@ -115,6 +116,30 @@ public class WakeService extends Service implements RecognitionListener {
         String normalized = java.text.Normalizer.normalize(
             phrase.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
             .replaceAll("[\\p{M}]", "");
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (normalized.contains("volumen") || normalized.contains("silencia") ||
+            normalized.contains("sin sonido") || normalized.contains("mute")) {
+            if (audio == null) return "No pude acceder al volumen.";
+            int stream = AudioManager.STREAM_MUSIC;
+            int current = audio.getStreamVolume(stream);
+            int max = audio.getStreamMaxVolume(stream);
+            if (normalized.contains("silencia") || normalized.contains("sin sonido") ||
+                normalized.contains("mute")) {
+                audio.setStreamVolume(stream, 0, 0);
+                return "He silenciado el volumen multimedia.";
+            }
+            if (normalized.contains("sube") || normalized.contains("aumenta") ||
+                normalized.contains("mas volumen")) {
+                audio.setStreamVolume(stream, Math.min(max, current + Math.max(1, max / 10)), 0);
+                return "He subido el volumen multimedia.";
+            }
+            if (normalized.contains("baja") || normalized.contains("reduce") ||
+                normalized.contains("menos volumen")) {
+                audio.setStreamVolume(stream, Math.max(0, current - Math.max(1, max / 10)), 0);
+                return "He bajado el volumen multimedia.";
+            }
+            return "El volumen multimedia está en el nivel " + current + " de " + max + ".";
+        }
         if (normalized.contains("bateria") || normalized.contains("cuanta carga")) {
             Intent battery = registerReceiver(
                 null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
