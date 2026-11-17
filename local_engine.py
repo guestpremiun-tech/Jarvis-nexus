@@ -44,6 +44,7 @@ def _start():
             pass
         else:
             log_path = BASE / "logs" / "llama-server.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
 
             command = [
                 str(LLAMA),
@@ -158,3 +159,15 @@ def ask_local(history, message):
         raise RuntimeError(
             f"Error al consultar Qwen: {type(error).__name__}: {error}"
         ) from error
+
+
+def get_local_status():
+    """Read-only status: never start the model just to render the HUD."""
+    return {
+        "model": MODEL.name,
+        "model_installed": MODEL.is_file(),
+        "model_bytes": MODEL.stat().st_size if MODEL.is_file() else 0,
+        "engine_installed": LLAMA.is_file(),
+        "engine_running": _health(),
+        "mode": "Termux / llama.cpp",
+    }
