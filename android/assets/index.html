@@ -767,6 +767,13 @@ function renderProviderStatus(provider, results, statusId, listId) {
 
 async function refreshStatus() {
     try {
+        if (window.JarvisDevice &&
+            typeof window.JarvisDevice.isNativeAiAvailable === "function" &&
+            window.JarvisDevice.isNativeAiAvailable() &&
+            window.JarvisDevice.hasNativeModel()) {
+            window.JarvisDevice.askNativeAi(text);
+            return;
+        }
         const response = await fetch(
             API_URL + "/status",
             {
@@ -863,6 +870,25 @@ function batteryAnswer(text) {
         return "No pude consultar la batería del teléfono.";
     }
 }
+
+/* Callback from the optional in-process llama.cpp engine. */
+window.jarvisNativeAiEvent = function(type, value) {
+    if (type === "result") {
+        const answer = value || "No se obtuvo respuesta del modelo.";
+        history.push({role:"assistant",content:answer});
+        addMessage(answer,"jarvis");
+        document.getElementById("provider").textContent = "Qwen integrado";
+        document.getElementById("model").textContent = "Modelo: GGUF nativo";
+        message.textContent = "Respuesta local.";
+        setBusy(false);
+        if (speakingEnabled) speak(answer);
+        else if (continuousMode) scheduleListening();
+    } else {
+        addMessage(value || "Motor de IA no disponible.","jarvis");
+        setBusy(false);
+        message.textContent = "Comprueba el motor y modelo integrados.";
+    }
+};
 
 /* ENVIAR MENSAJE */
 
