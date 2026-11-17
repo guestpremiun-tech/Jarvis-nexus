@@ -2,6 +2,9 @@ package com.jarvis.nexus;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
@@ -14,6 +17,7 @@ import android.webkit.WebSettings;
 public class MainActivity extends Activity {
 
     private WebView webView;
+    private static final int AUDIO_PERMISSION_REQUEST = 501;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,7 +52,35 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/index.html");
     }
 
+    private void startWakeService() {
+        Intent intent = new Intent(this, WakeService.class);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+        else startService(intent);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AUDIO_PERMISSION_REQUEST && grantResults.length > 0 &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED) startWakeService();
+    }
+
     private class DeviceInfo {
+        @JavascriptInterface
+        public void startWakeListening() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 23 &&
+                    checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION_REQUEST);
+                } else startWakeService();
+            });
+        }
+
+        @JavascriptInterface
+        public void stopWakeListening() {
+            runOnUiThread(() -> stopService(new Intent(MainActivity.this, WakeService.class)));
+        }
+
         @JavascriptInterface
         public int getBatteryPercent() {
             Intent battery = registerReceiver(
