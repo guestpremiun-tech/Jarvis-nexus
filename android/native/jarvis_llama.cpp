@@ -37,8 +37,8 @@ Java_com_jarvis_nexus_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring i
     const char *chars = env->GetStringUTFChars(input, nullptr);
     std::string user(chars);
     env->ReleaseStringUTFChars(input, chars);
-    std::string prompt = "<|im_start|>system\\nEres JARVIS. Responde brevemente en español.\\n<|im_end|>\\n<|im_start|>user\\n" +
-        user + "<|im_end|>\\n<|im_start|>assistant\\n";
+    std::string prompt = "<|im_start|>system\nEres JARVIS. Responde brevemente en español.\n<|im_end|>\n<|im_start|>user\n" +
+        user + "<|im_end|>\n<|im_start|>assistant\n";
     int count = -llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), nullptr, 0, true, true);
     if (count <= 0 || count > 1700) return env->NewStringUTF("Entrada demasiado larga.");
     std::vector<llama_token> tokens(count);
