@@ -776,12 +776,45 @@ async function refreshStatus() {
     }
 }
 
+/* COMANDO NATIVO: BATERÍA (sin internet) */
+function batteryAnswer(text) {
+    const query = text.toLowerCase();
+    if (!/bater[ií]a|carga del (m[oó]vil|tel[eé]fono|celular)/.test(query)) {
+        return null;
+    }
+    if (!window.JarvisDevice || typeof window.JarvisDevice.getBatteryPercent !== "function") {
+        return null;
+    }
+    try {
+        const percent = window.JarvisDevice.getBatteryPercent();
+        if (percent >= 0 && percent <= 100) {
+            return "Tu teléfono tiene " + percent + "% de batería.";
+        }
+        return "No pude consultar la batería del teléfono.";
+    } catch (error) {
+        return "No pude consultar la batería del teléfono.";
+    }
+}
+
 /* ENVIAR MENSAJE */
 
 async function sendMessage() {
     const text = input.value.trim();
 
     if (!text || busy) return;
+
+    const localAnswer = batteryAnswer(text);
+    if (localAnswer !== null) {
+        addMessage(text, "user");
+        addMessage(localAnswer, "jarvis");
+        input.value = "";
+        message.textContent = "Consulta local completada.";
+        document.getElementById("provider").textContent = "Android";
+        document.getElementById("model").textContent = "Modelo: funciones del dispositivo";
+        if (speakingEnabled) speak(localAnswer);
+        else if (continuousMode) scheduleListening();
+        return;
+    }
 
     addMessage(text, "user");
 
