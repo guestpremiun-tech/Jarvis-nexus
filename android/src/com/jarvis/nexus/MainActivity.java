@@ -230,6 +230,38 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void openKnownApp(final String packageName) {
+            final String[] allowed = {
+                "com.google.android.youtube",
+                "com.whatsapp",
+                "com.android.chrome",
+                "com.spotify.music"
+            };
+            boolean permitted = false;
+            for (String name : allowed) {
+                if (name.equals(packageName)) { permitted = true; break; }
+            }
+            if (!permitted) {
+                aiEvent("action", "Aplicación no autorizada.");
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                        if (launch == null) {
+                            aiEvent("action", "No encuentro esa aplicación instalada.");
+                            return;
+                        }
+                        startActivity(launch);
+                        aiEvent("action", "Abriendo aplicación...");
+                    } catch (Exception error) {
+                        aiEvent("action", "Android no pudo abrir la aplicación.");
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface public boolean isNativeAiAvailable() {
             return NATIVE_AI_AVAILABLE;
         }
