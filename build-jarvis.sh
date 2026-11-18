@@ -42,7 +42,7 @@ test -s "$OUT/dex/classes.dex"
 echo "[3/6] Empaquetando interfaz y modelo local (si existe)..."
 rm -rf "$ASSET_STAGE"
 mkdir -p "$ASSET_STAGE"
-cp android/assets/* "$ASSET_STAGE/"
+cp -R android/assets/. "$ASSET_STAGE/"
 if [ -f "$MODEL" ]; then
   # Evita integrar por error un archivo pequeño que no sea un GGUF.
   MAGIC="$(head -c 4 "$MODEL")"
