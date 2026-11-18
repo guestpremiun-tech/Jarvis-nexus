@@ -333,12 +333,10 @@ public class MainActivity extends Activity {
                             aiEvent("action", "Acción no autorizada.");
                             return;
                         }
-                        if (intent.resolveActivity(getPackageManager()) == null) {
-                            aiEvent("action", "No encuentro una aplicación compatible para esa acción.");
-                            return;
-                        }
                         startActivity(intent);
                         aiEvent("action", "Acción enviada a Android. Confirma los datos si el sistema lo solicita.");
+                    } catch (android.content.ActivityNotFoundException error) {
+                        aiEvent("action", "No encuentro una aplicación compatible para esa acción.");
                     } catch (Exception error) {
                         aiEvent("action", "Android no pudo ejecutar esa acción.");
                     }
