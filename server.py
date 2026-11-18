@@ -19,7 +19,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
             "application/json; charset=utf-8"
         )
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1:8000")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header(
             "Access-Control-Allow-Methods",
             "GET, POST, OPTIONS"
