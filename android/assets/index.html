@@ -875,6 +875,11 @@ function importQwenModel() {
 }
 /* Callback from the optional in-process llama.cpp engine. */
 window.jarvisNativeAiEvent = function(type, value) {
+    if (type === "action") {
+        message.textContent = value;
+        if (/No encuentro|no pudo|no autorizada/.test(value)) addMessage(value, "jarvis");
+        return;
+    }
     if (type === "importing" || type === "imported") {
         message.textContent = value;
         return;
@@ -898,10 +903,38 @@ window.jarvisNativeAiEvent = function(type, value) {
 
 /* ENVIAR MENSAJE */
 
+function detectAppOpenCommand(text) {
+    const normalized = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim();
+    const match = normalized.match(/^(?:(?:oye|hey|jarvis)\s+)*(?:abre|abrir|abreme|inicia|iniciar|ejecuta|lanza)\s+(?:(?:la|el)\s+)?(?:(?:aplicacion|app|aplicacion de)\s+(?:de\s+)?)?(youtube|whatsapp|chrome|google chrome|spotify)$/);
+    if (!match) return null;
+    const apps = {
+        "youtube": ["YouTube", "com.google.android.youtube"],
+        "whatsapp": ["WhatsApp", "com.whatsapp"],
+        "chrome": ["Chrome", "com.android.chrome"],
+        "google chrome": ["Chrome", "com.android.chrome"],
+        "spotify": ["Spotify", "com.spotify.music"]
+    };
+    return apps[match[1]] || null;
+}
+
 async function sendMessage() {
     const text = input.value.trim();
 
     if (!text || busy) return;
+
+    const appCommand = detectAppOpenCommand(text);
+    if (appCommand) {
+        addMessage(text, "user");
+        input.value = "";
+        if (window.JarvisDevice && typeof window.JarvisDevice.openKnownApp === "function") {
+            message.textContent = "Solicitando apertura de " + appCommand[0] + "...";
+            window.JarvisDevice.openKnownApp(appCommand[1]);
+        } else {
+            addMessage("Abrir aplicaciones requiere la APK Android.", "jarvis");
+        }
+        return;
+    }
 
     const localAnswer = batteryAnswer(text);
     if (localAnswer !== null) {
