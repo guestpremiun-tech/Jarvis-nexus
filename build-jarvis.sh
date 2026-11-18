@@ -9,6 +9,8 @@ JAVA_API="$PREFIX/share/java/android.jar"
 LIBS="$OUT/android-libs/arm64-v8a"
 KEY="$OUT/jarvis-debug.keystore"
 APK="$OUT/JARVIS-NEXUS-NATIVE.apk"
+MODEL="$ROOT/models/jarvis-qwen-0.5b-q4.gguf"
+ASSET_STAGE="$OUT/bundled-assets"
 
 for tool in aapt2 javac java jar zip zipalign apksigner unzip; do
   command -v "$tool" >/dev/null || { echo "Falta herramienta: $tool"; exit 1; }
@@ -37,8 +39,21 @@ java -Xmx512m -cp "$ROOT/tools/r8.jar" com.android.tools.r8.D8 \
   --lib "$SDK" --min-api 26 --output "$OUT/dex" "$OUT/jarvis-classes.jar"
 test -s "$OUT/dex/classes.dex"
 
-echo "[3/6] Empaquetando interfaz actual..."
-aapt2 link -o "$OUT/jarvis-base-fresh.apk" --manifest android/AndroidManifest.xml -I "$SDK" -A android/assets
+echo "[3/6] Empaquetando interfaz y modelo local (si existe)..."
+mkdir -p "$ASSET_STAGE"
+cp android/assets/* "$ASSET_STAGE/"
+if [ -f "$MODEL" ]; then
+  # Evita integrar por error un archivo pequeño que no sea un GGUF.
+  MAGIC="$(head -c 4 "$MODEL")"
+  [ "$MAGIC" = "GGUF" ] || { echo "El archivo no tiene cabecera GGUF: $MODEL"; exit 1; }
+  MODEL_SIZE="$(wc -c < "$MODEL")"
+  [ "$MODEL_SIZE" -ge 50000000 ] || { echo "Modelo sospechosamente pequeño: $MODEL_SIZE bytes"; exit 1; }
+  cp "$MODEL" "$ASSET_STAGE/jarvis-qwen.gguf"
+  echo "Incluyendo modelo GGUF ($MODEL_SIZE bytes) en la APK."
+else
+  echo "Modelo no encontrado: se genera APK con importación manual."
+fi
+aapt2 link -o "$OUT/jarvis-base-fresh.apk" --manifest android/AndroidManifest.xml -I "$SDK" -A "$ASSET_STAGE"
 cp "$OUT/jarvis-base-fresh.apk" "$OUT/jarvis-unsealed.apk"
 (cd "$OUT/dex" && zip -q -0 -u "$OUT/jarvis-unsealed.apk" classes.dex)
 
@@ -52,9 +67,12 @@ apksigner sign --ks "$KEY" --ks-key-alias jarvis --ks-pass pass:android --key-pa
 apksigner verify --verbose "$APK"
 unzip -p "$APK" assets/index.html | grep -q 'IMPORTAR QWEN GGUF' || { echo "Error: APK sin boton de importacion"; exit 1; }
 unzip -l "$APK" | grep -q 'lib/arm64-v8a/libjarvis_llama.so' || { echo "Error: APK sin JNI"; exit 1; }
+if [ -f "$MODEL" ]; then
+  unzip -l "$APK" | grep -q 'assets/jarvis-qwen.gguf' || { echo "Error: APK sin Qwen integrado"; exit 1; }
+fi
 
 echo "[6/6] APK terminada:"
 ls -lh "$APK"
 echo "Para copiarla a Descargas:"
 echo 'cp build/JARVIS-NEXUS-NATIVE.apk ~/storage/downloads/'
-echo "Nota: la firma y el contenido se verificaron; falta probar carga JNI y Qwen en Android."
+echo "Nota: firma y contenido verificados; prueba el arranque y Qwen en Android."
