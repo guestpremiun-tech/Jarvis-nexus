@@ -928,7 +928,7 @@ function detectSystemAction(text) {
     const q = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
         .replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim()
         .replace(/^(?:(?:oye|hey|jarvis)\s+)*/, "");
-    let m = q.match(/^(?:pon|poner|programa|programar|configura|configurar|crea|crear)\s+(?:una?\s+)?alarma\s+(?:para\s+)?(?:manana\s+)?(?:a\s+)?(?:las?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|de la manana|de la tarde|de la noche)?$/);
+    let m = q.match(/^(?:pon|poner|programa|programar|configura|configurar|crea|crear)\s+(?:una?\s+)?alarma\s+(?:para\s+)?(?:a\s+)?(?:las?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|de la manana|de la tarde|de la noche)?$/);
     if (m) {
         let hour = Number(m[1]), minute = Number(m[2] || 0);
         const period = m[3] || "";
@@ -954,6 +954,12 @@ async function sendMessage() {
 
     if (!text || busy) return;
 
+    if (/\balarma\b/i.test(text) && /\b(mañana|manana|pasado mañana|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b/i.test(text)) {
+        addMessage(text, "user");
+        input.value = "";
+        addMessage("Las alarmas con fecha o día específico aún no se programan automáticamente. Abre la app Reloj para confirmar el día y la hora.", "jarvis");
+        return;
+    }
     const systemAction = detectSystemAction(text);
     if (systemAction) {
         addMessage(text, "user");
