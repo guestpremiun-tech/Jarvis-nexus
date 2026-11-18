@@ -57,6 +57,10 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
 
         webView.addJavascriptInterface(new DeviceInfo(), "JarvisDevice");
 
@@ -168,8 +172,16 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopNativeVoice();
+        inferenceQueue.execute(new Runnable() {
+            @Override public void run() {
+                if (NATIVE_AI_AVAILABLE && localModelLoaded) {
+                    nativeUnloadModel();
+                    localModelLoaded = false;
+                }
+            }
+        });
         inferenceQueue.shutdown();
-        if (webView != null) webView.destroy();
+        if (webView != null) { webView.removeJavascriptInterface("JarvisDevice"); webView.destroy(); webView = null; }
         super.onDestroy();
     }
 
@@ -199,6 +211,7 @@ public class MainActivity extends Activity {
                     }
                     out.getFD().sync();
                     if (bytes < 1024 * 1024) throw new java.io.IOException("GGUF demasiado pequeño");
+                    verifyGguf(temporary);
                     if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el modelo");
                     if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el modelo");
                     if (localModelLoaded) { nativeUnloadModel(); localModelLoaded = false; }
@@ -231,6 +244,7 @@ public class MainActivity extends Activity {
             }
             out.getFD().sync();
             if (total < 1024 * 1024) throw new java.io.IOException("GGUF incompleto");
+            verifyGguf(temporary);
             if (destination.exists() && !destination.delete())
                 throw new java.io.IOException("No se pudo reemplazar el modelo");
             if (!temporary.renameTo(destination))
@@ -240,6 +254,14 @@ public class MainActivity extends Activity {
             throw error;
         }
         return destination;
+    }
+
+    private static void verifyGguf(File file) throws java.io.IOException {
+        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
+            byte[] magic = new byte[4];
+            if (input.read(magic) != 4 || magic[0] != 71 || magic[1] != 71 || magic[2] != 85 || magic[3] != 70)
+                throw new java.io.IOException("El archivo seleccionado no es un modelo GGUF válido");
+        }
     }
 
     private boolean hasBundledModel() {
