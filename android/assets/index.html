@@ -923,10 +923,49 @@ function detectAppOpenCommand(text) {
     return apps[match[1]] || null;
 }
 
+/* Explicit Android commands. Date-specific alarms require Android confirmation. */
+function detectSystemAction(text) {
+    const q = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim()
+        .replace(/^(?:(?:oye|hey|jarvis)\s+)*/, "");
+    let m = q.match(/^(?:pon|poner|programa|programar|configura|configurar|crea|crear)\s+(?:una?\s+)?alarma\s+(?:para\s+)?(?:manana\s+)?(?:a\s+)?(?:las?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|de la manana|de la tarde|de la noche)?$/);
+    if (m) {
+        let hour = Number(m[1]), minute = Number(m[2] || 0);
+        const period = m[3] || "";
+        if (period === "pm" || period === "de la tarde" || period === "de la noche") hour = hour % 12 + 12;
+        if (period === "am" || period === "de la manana") hour = hour % 12;
+        if (hour <= 23 && minute <= 59) return ["alarm", hour, minute];
+    }
+    m = q.match(/^(?:pon|poner|programa|programar|inicia|iniciar)\s+(?:un\s+)?temporizador\s+(?:de\s+|por\s+)(\d{1,4})\s*(segundos?|minutos?|horas?)$/);
+    if (m) {
+        const unit = m[2].startsWith("hora") ? 3600 : m[2].startsWith("minuto") ? 60 : 1;
+        const seconds = Number(m[1]) * unit;
+        if (seconds >= 1 && seconds <= 86400) return ["timer", seconds, 0];
+    }
+    if (/^(?:abre|abrir|muestra|mostrar)\s+(?:las?\s+)?alarmas?$/.test(q)) return ["alarms", 0, 0];
+    if (/^(?:abre|abrir|muestra|mostrar)\s+(?:el\s+)?calendario$/.test(q)) return ["calendar", 0, 0];
+    if (/^(?:abre|abrir|muestra|mostrar)\s+(?:los?\s+)?ajustes$/.test(q)) return ["settings", 0, 0];
+    if (/^(?:abre|abrir|muestra|mostrar)\s+(?:la\s+)?(?:app\s+de\s+)?musica$/.test(q)) return ["music", 0, 0];
+    return null;
+}
+
 async function sendMessage() {
     const text = input.value.trim();
 
     if (!text || busy) return;
+
+    const systemAction = detectSystemAction(text);
+    if (systemAction) {
+        addMessage(text, "user");
+        input.value = "";
+        if (window.JarvisDevice && typeof window.JarvisDevice.performSystemAction === "function") {
+            message.textContent = "Abriendo la acción en Android...";
+            window.JarvisDevice.performSystemAction(systemAction[0], systemAction[1], systemAction[2]);
+        } else {
+            addMessage("Esta función necesita la APK Android actualizada.", "jarvis");
+        }
+        return;
+    }
 
     const appCommand = detectAppOpenCommand(text);
     if (appCommand) {
@@ -971,7 +1010,7 @@ async function sendMessage() {
                 throw new Error("No se pudo cargar la biblioteca nativa llama.cpp.");
             }
             if (!window.JarvisDevice.hasNativeModel()) {
-                throw new Error("Importa primero el modelo Qwen GGUF.");
+                throw new Error("No se detectó el modelo Qwen. Comprueba la APK o importa un GGUF.");
             }
             history.push({role:"user",content:text});
             if (history.length > 20) history = history.slice(-20);
