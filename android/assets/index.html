@@ -365,6 +365,37 @@ footer{letter-spacing:2px;text-transform:uppercase}
 @media(min-width:720px){main{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}.clock,.date,.hud-topline,.reactor-wrap,.hud-core-caption{grid-column:1/-1}.panel:last-of-type{grid-column:1/-1}.reactor-wrap{width:300px;height:300px}.reactor{width:210px;height:210px}}
 @media(max-width:420px){.reactor-wrap{width:235px;height:235px}.reactor{width:170px;height:170px}.logo{font-size:16px}.controls button{min-width:125px}}
 
+
+/* NEXUS COMMAND DECK v3 — original radial navigation, accessible controls */
+.nexus-deck{border:1px solid #237da5;background:linear-gradient(150deg,#061c30ee,#020a16ee);padding:14px;margin:14px 0;position:relative;box-shadow:0 0 25px #007acc20}
+.nexus-deck h2{margin:0 0 5px;font-size:13px;letter-spacing:3px;color:#91eaff}
+.deck-sub{font-size:10px;letter-spacing:1.5px;color:#80a9bc;margin:0}
+.command-wheel{position:relative;width:min(100%,330px);height:330px;margin:4px auto;display:grid;place-items:center}
+.command-wheel:before{content:"";position:absolute;width:232px;height:232px;border:1px dashed #3dd5ff88;border-radius:50%;animation:rotate 32s linear infinite;pointer-events:none}
+.command-wheel:after{content:"";position:absolute;width:198px;height:198px;border:1px solid #3dd5ff55;border-radius:50%;pointer-events:none}
+.wheel-center{z-index:1;width:140px;height:140px;border:2px solid #70eaff;border-radius:50%;background:radial-gradient(circle,#13678a,#062039 65%,#020d19);box-shadow:0 0 26px #00baff55,inset 0 0 18px #00baff55;color:#d7faff;font-size:13px;letter-spacing:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.wheel-center small{font-size:9px;color:#77e8cf;letter-spacing:1px}
+.wheel-action{position:absolute;z-index:2;min-width:88px;min-height:40px;padding:7px 8px;border-radius:5px;font-size:10px;background:#06263aeF;box-shadow:0 0 12px #00baff35}
+.wheel-action[data-slot="0"]{top:5px;left:50%;transform:translateX(-50%)}
+.wheel-action[data-slot="1"]{top:65px;right:0}
+.wheel-action[data-slot="2"]{bottom:65px;right:0}
+.wheel-action[data-slot="3"]{bottom:5px;left:50%;transform:translateX(-50%)}
+.wheel-action[data-slot="4"]{bottom:65px;left:0}
+.wheel-action[data-slot="5"]{top:65px;left:0}
+.deck-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.deck-tabs button{flex:1;min-width:90px}
+.deck-tabs button[aria-pressed="true"]{background:#14688c;border-color:#9af5ff}
+.deck-section{margin-top:12px}
+.deck-section[hidden]{display:none}
+.deck-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.deck-actions button{min-height:44px;text-align:left;padding:10px}
+.deck-info{font-size:12px;color:#a4cddd;line-height:1.7}
+.deck-info strong{color:#83e7ff}
+.deck-status{font-size:11px;color:#7be8c8;min-height:16px;margin-top:10px}
+@media(min-width:720px){.nexus-deck{grid-column:1/-1}}
+@media(max-width:360px){.command-wheel{height:310px}.wheel-action{min-width:78px;font-size:9px}.wheel-center{width:126px;height:126px}}
+@media(prefers-reduced-motion:reduce){.command-wheel:before{animation:none}}
+
 </style>
 </head>
 
@@ -384,6 +415,46 @@ footer{letter-spacing:2px;text-transform:uppercase}
     <div class="hud-topline"><span>HOLOGRAPHIC INTERFACE // 01</span><span>ARC CORE ACTIVE</span></div>
     <div class="reactor-wrap"><canvas id="holoCanvas" aria-hidden="true"></canvas><div class="reactor" id="reactor"><span>J.A.R.V.I.S.</span></div></div>
     <div class="hud-core-caption">NEXUS // INTERFAZ DE COMANDO</div>
+
+
+<section class="nexus-deck" id="nexusDeck" aria-label="Centro de control JARVIS NEXUS">
+  <h2>NEXUS // CENTRO DE CONTROL</h2>
+  <p class="deck-sub">PANEL TÁCTICO · ACCIONES ANDROID · QWEN LOCAL</p>
+  <div class="command-wheel" aria-label="Accesos rápidos">
+    <button class="wheel-action" data-slot="0" onclick="deckCommand('abre las alarmas')">ALARMAS</button>
+    <button class="wheel-action" data-slot="1" onclick="deckCommand('abre el calendario')">AGENDA</button>
+    <button class="wheel-action" data-slot="2" onclick="deckCommand('abre música')">MÚSICA</button>
+    <button class="wheel-action" data-slot="3" onclick="deckCommand('abre los ajustes')">AJUSTES</button>
+    <button class="wheel-action" data-slot="4" onclick="deckCommand('abre YouTube')">YOUTUBE</button>
+    <button class="wheel-action" data-slot="5" onclick="deckCommand('abre WhatsApp')">WHATSAPP</button>
+    <button class="wheel-center" onclick="deckOpenChat()" aria-label="Ir al chat de JARVIS">JARVIS<small>TOCAR PARA CHAT</small></button>
+  </div>
+  <nav class="deck-tabs" aria-label="Secciones de control">
+    <button id="deckTabActions" aria-pressed="true" onclick="deckSelect('actions')">ACCIONES</button>
+    <button id="deckTabSystem" aria-pressed="false" onclick="deckSelect('system')">SISTEMA</button>
+    <button id="deckTabHelp" aria-pressed="false" onclick="deckSelect('help')">COMANDOS</button>
+  </nav>
+  <div class="deck-section" id="deckActions">
+    <div class="deck-actions">
+      <button onclick="deckCommand('abre Chrome')">NAVEGADOR / CHROME</button>
+      <button onclick="deckCommand('abre Spotify')">SPOTIFY</button>
+      <button onclick="deckCommand('abre las alarmas')">RELOJ / ALARMAS</button>
+      <button onclick="deckCommand('abre el calendario')">CALENDARIO</button>
+      <button onclick="deckOpenChat()">CHAT / QWEN LOCAL</button>
+      <button onclick="deckStartVoice()">COMANDO POR VOZ</button>
+    </div>
+  </div>
+  <div class="deck-section" id="deckSystem" hidden>
+    <p class="deck-info"><strong>Motor local:</strong> <span id="deckModelState">Verificando...</span></p>
+    <p class="deck-info"><strong>Batería:</strong> <span id="deckBatteryState">Verificando...</span></p>
+    <p class="deck-info"><strong>Modo:</strong> <span id="deckRuntimeState">Verificando...</span></p>
+    <button onclick="deckRefreshSystem()">ACTUALIZAR ESTADO</button>
+  </div>
+  <div class="deck-section" id="deckHelp" hidden>
+    <p class="deck-info">Escribe o dicta «Pon una alarma a las 7:30», «Pon un temporizador de 5 minutos», «Abre YouTube», «Abre el calendario» o pregunta a Qwen. Las acciones dependen de las aplicaciones disponibles en Android.</p>
+  </div>
+  <div class="deck-status" id="deckStatus" role="status">CENTRO DE CONTROL PREPARADO</div>
+</section>
 
     <div class="panel">
         <h3>ESTADO DEL SISTEMA</h3>
@@ -1245,6 +1316,51 @@ function scheduleListening() {
             startContinuousListening();
         }
     }, hasNativeVoice() ? 3500 : 1200);
+}
+
+
+/* Command deck uses existing application actions, no simulated functionality. */
+function deckSelect(section) {
+    ["actions","system","help"].forEach(function(name) {
+        document.getElementById("deck" + name[0].toUpperCase() + name.slice(1)).hidden = name !== section;
+        document.getElementById("deckTab" + name[0].toUpperCase() + name.slice(1)).setAttribute("aria-pressed", name === section ? "true" : "false");
+    });
+    if (section === "system") deckRefreshSystem();
+}
+function deckOpenChat() {
+    document.getElementById("userInput").scrollIntoView({behavior:"smooth",block:"center"});
+    document.getElementById("userInput").focus();
+}
+function deckCommand(command) {
+    if (busy) {
+        document.getElementById("deckStatus").textContent = "ESPERA A QUE TERMINE LA RESPUESTA ACTUAL";
+        return;
+    }
+    input.value = command;
+    document.getElementById("deckStatus").textContent = "COMANDO: " + command.toUpperCase();
+    sendMessage();
+}
+function deckStartVoice() {
+    document.getElementById("deckStatus").textContent = "SOLICITANDO MICRÓFONO";
+    startVoice();
+}
+function deckRefreshSystem() {
+    const device = window.JarvisDevice;
+    const native = !!(device && typeof device.hasNativeModel === "function");
+    let model = "Interfaz web: requiere servidor";
+    let battery = "Solo disponible en Android";
+    if (native) {
+        try {
+            const ready = device.hasNativeModel() && device.isNativeAiAvailable();
+            model = ready ? "Qwen GGUF + motor nativo disponibles" : "Motor o modelo pendiente";
+            const percent = device.getBatteryPercent();
+            battery = percent >= 0 ? percent + "%" : "No disponible";
+        } catch (error) { model = "No se pudo consultar"; }
+    }
+    document.getElementById("deckModelState").textContent = model;
+    document.getElementById("deckBatteryState").textContent = battery;
+    document.getElementById("deckRuntimeState").textContent = native ? "APK Android" : "Web";
+    document.getElementById("deckStatus").textContent = "ESTADO ACTUALIZADO";
 }
 
 /* EVENTOS */
