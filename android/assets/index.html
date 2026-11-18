@@ -442,6 +442,9 @@ footer{letter-spacing:2px;text-transform:uppercase}
       <button onclick="deckCommand('abre el calendario')">CALENDARIO</button>
       <button onclick="deckOpenChat()">CHAT / QWEN LOCAL</button>
       <button onclick="deckStartVoice()">COMANDO POR VOZ</button>
+      <button onclick="deckRunDiagnostics()">DIAGNÓSTICO LOCAL</button>
+      <button onclick="deckClearChat()">LIMPIAR CHAT</button>
+
     </div>
   </div>
   <div class="deck-section" id="deckSystem" hidden>
@@ -449,6 +452,9 @@ footer{letter-spacing:2px;text-transform:uppercase}
     <p class="deck-info"><strong>Batería:</strong> <span id="deckBatteryState">Verificando...</span></p>
     <p class="deck-info"><strong>Modo:</strong> <span id="deckRuntimeState">Verificando...</span></p>
     <button onclick="deckRefreshSystem()">ACTUALIZAR ESTADO</button>
+  </div>
+  <div class="deck-section" id="deckDiagnostics" hidden>
+    <p class="deck-info" id="deckDiagnosticsResult">Sin diagnóstico todavía.</p>
   </div>
   <div class="deck-section" id="deckHelp" hidden>
     <p class="deck-info">Escribe o dicta «Pon una alarma a las 7:30», «Pon un temporizador de 5 minutos», «Abre YouTube», «Abre el calendario» o pregunta a Qwen. Las acciones dependen de las aplicaciones disponibles en Android.</p>
@@ -952,17 +958,22 @@ function importQwenModel() {
 window.jarvisNativeAiEvent = function(type, value) {
     if (type === "action") {
         message.textContent = value;
+        document.getElementById("deckStatus").textContent = value;
         if (/No encuentro|no pudo|no autorizada/.test(value)) addMessage(value, "jarvis");
         return;
     }
     if (type === "importing" || type === "imported") {
         message.textContent = value;
-        if (type === "imported") updateNativeModelStatus();
+        if (type === "imported") {
+            updateNativeModelStatus();
+            addMessage("Modelo GGUF importado. El próximo mensaje utilizará el modelo actualizado.", "jarvis");
+        }
         return;
     }
     if (type === "result") {
         const answer = value || "No se obtuvo respuesta del modelo.";
         history.push({role:"assistant",content:answer});
+        if (history.length > 20) history = history.slice(-20);
         addMessage(answer,"jarvis");
         document.getElementById("provider").textContent = "Qwen integrado";
         document.getElementById("model").textContent = "Modelo: GGUF nativo";
@@ -1005,7 +1016,7 @@ function detectSystemAction(text) {
         const period = m[3] || "";
         if (period === "pm" || period === "de la tarde" || period === "de la noche") hour = hour % 12 + 12;
         if (period === "am" || period === "de la manana") hour = hour % 12;
-        if (hour <= 23 && minute <= 59) return ["alarm", hour, minute];
+        if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) return ["alarm", hour, minute];
     }
     m = q.match(/^(?:pon|poner|programa|programar|inicia|iniciar)\s+(?:un\s+)?temporizador\s+(?:de\s+|por\s+)(\d{1,4})\s*(segundos?|minutos?|horas?)$/);
     if (m) {
@@ -1024,6 +1035,10 @@ async function sendMessage() {
     const text = input.value.trim();
 
     if (!text || busy) return;
+    if (text.length > 4000) {
+        message.textContent = "El mensaje supera los 4000 caracteres. Acórtalo antes de enviarlo.";
+        return;
+    }
 
     if (/\balarma\b/i.test(text) && /\b(mañana|manana|pasado mañana|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b/i.test(text)) {
         addMessage(text, "user");
@@ -1344,6 +1359,40 @@ function deckStartVoice() {
     document.getElementById("deckStatus").textContent = "SOLICITANDO MICRÓFONO";
     startVoice();
 }
+
+function deckRunDiagnostics() {
+    const device = window.JarvisDevice;
+    const results = [];
+    if (!device) {
+        results.push("Entorno: navegador web (no APK Android)");
+        results.push("IA: requiere servidor web activo");
+    } else {
+        results.push("Puente Android: disponible");
+        try {
+            results.push("Biblioteca IA: " + (device.isNativeAiAvailable() ? "disponible" : "no disponible"));
+            results.push("Modelo GGUF: " + (device.hasNativeModel() ? "detectado" : "no detectado"));
+            results.push("Batería: " + device.getBatteryPercent() + "%");
+        } catch (error) {
+            results.push("Error de diagnóstico: " + String(error.message || error));
+        }
+    }
+    results.push("Micrófono: requiere prueba manual y permiso Android");
+    results.push("Este diagnóstico no verifica generación de texto ni compatibilidad del reconocedor de voz.");
+    document.getElementById("deckDiagnosticsResult").textContent = results.join(" | ");
+    document.getElementById("deckDiagnostics").hidden = false;
+    document.getElementById("deckStatus").textContent = "DIAGNÓSTICO LOCAL COMPLETADO";
+}
+function deckClearChat() {
+    if (busy) {
+        document.getElementById("deckStatus").textContent = "ESPERA A QUE TERMINE LA RESPUESTA";
+        return;
+    }
+    history = [];
+    document.getElementById("chat").textContent = "";
+    addMessage("Historial de esta sesión borrado. JARVIS listo para una nueva conversación.", "jarvis");
+    document.getElementById("deckStatus").textContent = "CHAT REINICIADO";
+}
+
 function deckRefreshSystem() {
     const device = window.JarvisDevice;
     const native = !!(device && typeof device.hasNativeModel === "function");
