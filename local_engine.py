@@ -20,9 +20,14 @@ _process = None
 
 def _health():
     try:
-        req = urllib.request.Request(API + "/health")
+        # Evitar enviar chats a otro servicio que ocupe 127.0.0.1:8080.
+        req = urllib.request.Request(API + "/v1/models")
         with urllib.request.urlopen(req, timeout=3) as response:
-            return response.status == 200
+            if response.status != 200:
+                return False
+            catalog = json.loads(response.read(65536).decode("utf-8"))
+        return any(item.get("id") == "jarvis-qwen"
+                   for item in catalog.get("data", []) if isinstance(item, dict))
     except Exception:
         return False
 

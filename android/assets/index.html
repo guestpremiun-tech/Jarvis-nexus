@@ -579,11 +579,29 @@ footer{letter-spacing:2px;text-transform:uppercase}
 </main>
 
 <footer>
-    JARVIS NEXUS // HOLOGRAPHIC COMMAND SYSTEM
+    JARVIS NEXUS v2.0.0-beta // OFFLINE COMMAND SYSTEM
 </footer>
 
 <script>
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = (location.protocol === "http:" || location.protocol === "https:")
+    ? location.origin : "http://127.0.0.1:8000";
+let localSessionToken = null;
+let localSessionRequest = null;
+async function getLocalSessionToken() {
+    if (localSessionToken) return localSessionToken;
+    if (!localSessionRequest) {
+        localSessionRequest = fetch(API_URL + "/session", {cache:"no-store"})
+            .then(async response => {
+                if (!response.ok) throw new Error("Servidor local no autorizado.");
+                const session = await response.json();
+                if (!session.ok || !session.token) throw new Error("Sesión local inválida.");
+                localSessionToken = session.token;
+                return localSessionToken;
+            })
+            .finally(() => { localSessionRequest = null; });
+    }
+    return localSessionRequest;
+}
 
 let history = [];
 let speakingEnabled = true;
@@ -758,6 +776,7 @@ function addMessage(text, type) {
     div.textContent = text;
 
     chat.appendChild(div);
+    while (chat.children.length > 120) chat.removeChild(chat.firstElementChild);
     chat.scrollTop = chat.scrollHeight;
 }
 
@@ -1117,12 +1136,15 @@ async function sendMessage() {
 
     // El servidor HTTP es solo para la interfaz web fuera de la APK.
     try {
+        const sessionToken = await getLocalSessionToken();
         const response = await fetch(
             API_URL + "/chat",
             {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    "X-Jarvis-Client": "jarvis-web-v2",
+                    "X-Jarvis-Token": sessionToken
                 },
                 body: JSON.stringify({
                     message: text,

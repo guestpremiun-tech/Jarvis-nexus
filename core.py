@@ -12,6 +12,7 @@ except ImportError:
 if load_dotenv is not None:
     load_dotenv(Path(__file__).resolve().parent / ".env")
 
+VERSION = "2.0.0-beta"
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 OPENAI_KEY = os.getenv("OPENAI_API_KEY")
 
@@ -65,6 +66,15 @@ def safe_error(error):
         message
     )
 
+    for secret in (GEMINI_KEY, OPENAI_KEY):
+        if secret:
+            message = message.replace(secret, "[CLAVE OCULTA]")
+    message = re.sub(r"(?i)\b(?:bearer\s+)[^\s,;]+", "Bearer [CLAVE OCULTA]", message)
+    message = re.sub(
+        r"(?i)\b(api[_-]?key|token|secret|password)\b\s*[:=]\s*[^\s,;]+",
+        lambda match: match.group(1) + "=[CLAVE OCULTA]",
+        message
+    )
     return message[:350]
 
 
@@ -312,6 +322,7 @@ def get_status():
     with _lock:
         return {
             "ok": True,
+            "version": VERSION,
             "scanning": _scan_running,
             "scan_finished": _scan_finished,
             "last_scan": _last_scan,
