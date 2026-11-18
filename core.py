@@ -4,11 +4,13 @@ import time
 import threading
 from pathlib import Path
 
-from dotenv import load_dotenv
-from google import genai
-from openai import OpenAI
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    load_dotenv = None
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
+if load_dotenv is not None:
+    load_dotenv(Path(__file__).resolve().parent / ".env")
 
 GEMINI_KEY = os.getenv("GEMINI_API_KEY")
 OPENAI_KEY = os.getenv("OPENAI_API_KEY")
@@ -70,6 +72,10 @@ def get_gemini_client():
     if not GEMINI_KEY:
         raise RuntimeError("Falta GEMINI_API_KEY")
 
+    try:
+        from google import genai
+    except ImportError as error:
+        raise RuntimeError("Instala google-genai para usar Gemini") from error
     return genai.Client(api_key=GEMINI_KEY)
 
 
@@ -77,6 +83,10 @@ def get_openai_client():
     if not OPENAI_KEY:
         raise RuntimeError("Falta OPENAI_API_KEY")
 
+    try:
+        from openai import OpenAI
+    except ImportError as error:
+        raise RuntimeError("Instala openai para usar OpenAI") from error
     return OpenAI(api_key=OPENAI_KEY)
 
 
