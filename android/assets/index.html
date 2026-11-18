@@ -767,14 +767,6 @@ function renderProviderStatus(provider, results, statusId, listId) {
 /* CONSULTAR SERVIDOR */
 
 async function refreshStatus() {
-    if (window.JarvisDevice &&
-        typeof window.JarvisDevice.isNativeAiAvailable === "function" &&
-        window.JarvisDevice.isNativeAiAvailable() &&
-        window.JarvisDevice.hasNativeModel()) {
-        window.JarvisDevice.askNativeAi(text);
-        return;
-    }
-
     try {
         const response = await fetch(
             API_URL + "/status",
@@ -933,6 +925,28 @@ async function sendMessage() {
     message.textContent =
         "JARVIS está procesando tu solicitud...";
 
+    // En la APK, priorizar siempre el motor local. No depender del servidor Termux.
+    if (window.JarvisDevice &&
+        typeof window.JarvisDevice.askNativeAi === "function") {
+        try {
+            if (!window.JarvisDevice.isNativeAiAvailable()) {
+                throw new Error("No se pudo cargar la biblioteca nativa llama.cpp.");
+            }
+            if (!window.JarvisDevice.hasNativeModel()) {
+                throw new Error("Importa primero el modelo Qwen GGUF.");
+            }
+            history.push({role:"user",content:text});
+            if (history.length > 20) history = history.slice(-20);
+            window.JarvisDevice.askNativeAi(text);
+        } catch (error) {
+            addMessage(error.message || "Motor local no disponible.", "jarvis");
+            message.textContent = "Revisa la instalación del motor local.";
+            setBusy(false);
+        }
+        return;
+    }
+
+    // El servidor HTTP es solo para la interfaz web fuera de la APK.
     try {
         const response = await fetch(
             API_URL + "/chat",
