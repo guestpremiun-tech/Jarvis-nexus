@@ -302,6 +302,50 @@ public class MainActivity extends Activity {
             });
         }
 
+        // Android system actions: user-visible intents, no privileged permissions.
+        @JavascriptInterface public void performSystemAction(final String action, final int first, final int second) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent intent;
+                        if ("alarm".equals(action)) {
+                            if (first < 0 || first > 23 || second < 0 || second > 59) throw new IllegalArgumentException();
+                            intent = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+                            intent.putExtra(android.provider.AlarmClock.EXTRA_HOUR, first);
+                            intent.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, second);
+                            intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JARVIS NEXUS");
+                        } else if ("timer".equals(action)) {
+                            if (first < 1 || first > 86400) throw new IllegalArgumentException();
+                            intent = new Intent(android.provider.AlarmClock.ACTION_SET_TIMER);
+                            intent.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, first);
+                            intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JARVIS NEXUS");
+                        } else if ("alarms".equals(action)) {
+                            intent = new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
+                        } else if ("calendar".equals(action)) {
+                            intent = new Intent(Intent.ACTION_MAIN);
+                            intent.addCategory(Intent.CATEGORY_APP_CALENDAR);
+                        } else if ("settings".equals(action)) {
+                            intent = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                        } else if ("music".equals(action)) {
+                            intent = new Intent(Intent.ACTION_MAIN);
+                            intent.addCategory(Intent.CATEGORY_APP_MUSIC);
+                        } else {
+                            aiEvent("action", "Acción no autorizada.");
+                            return;
+                        }
+                        if (intent.resolveActivity(getPackageManager()) == null) {
+                            aiEvent("action", "No encuentro una aplicación compatible para esa acción.");
+                            return;
+                        }
+                        startActivity(intent);
+                        aiEvent("action", "Acción enviada a Android. Confirma los datos si el sistema lo solicita.");
+                    } catch (Exception error) {
+                        aiEvent("action", "Android no pudo ejecutar esa acción.");
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface public boolean isNativeAiAvailable() {
             return NATIVE_AI_AVAILABLE;
         }
