@@ -369,7 +369,7 @@ footer{letter-spacing:2px;text-transform:uppercase}
 </head>
 
 <body>
-<div id="nativeModelTools" style="display:none;position:fixed;bottom:12px;right:12px;z-index:10"><button type="button" onclick="importQwenModel()" style="background:#082b42;color:#8eeaff;border:1px solid #2dcaff;border-radius:10px;padding:10px">IMPORTAR QWEN GGUF</button></div>
+<div id="nativeModelTools" style="display:none;position:fixed;bottom:12px;right:12px;z-index:10"><button type="button" id="modelImportButton" onclick="importQwenModel()" style="background:#082b42;color:#8eeaff;border:1px solid #2dcaff;border-radius:10px;padding:10px">IMPORTAR QWEN GGUF</button></div>
 
 <header>
     <div class="logo">JARVIS NEXUS</div>
@@ -767,6 +767,10 @@ function renderProviderStatus(provider, results, statusId, listId) {
 /* CONSULTAR SERVIDOR */
 
 async function refreshStatus() {
+    if (window.JarvisDevice && typeof window.JarvisDevice.hasNativeModel === "function") {
+        updateNativeModelStatus();
+        return;
+    }
     try {
         const response = await fetch(
             API_URL + "/status",
@@ -882,6 +886,7 @@ window.jarvisNativeAiEvent = function(type, value) {
     }
     if (type === "importing" || type === "imported") {
         message.textContent = value;
+        if (type === "imported") updateNativeModelStatus();
         return;
     }
     if (type === "result") {
@@ -1268,9 +1273,31 @@ void main(){
     frame=requestAnimationFrame(draw);
 })();
 
-/* Show import control only in the native APK. */
+/* Native APK: detect bundled/imported GGUF and avoid unnecessary import button. */
+function updateNativeModelStatus() {
+    const device = window.JarvisDevice;
+    if (!device || typeof device.hasNativeModel !== "function") return;
+    const engine = typeof device.isNativeAiAvailable === "function" && device.isNativeAiAvailable();
+    const installed = device.hasNativeModel();
+    const tools = document.getElementById("nativeModelTools");
+    const button = document.getElementById("modelImportButton");
+    tools.style.display = installed ? "none" : "block";
+    button.textContent = "IMPORTAR QWEN GGUF";
+    const status = document.getElementById("qwenStatus");
+    const details = document.getElementById("qwenDetails");
+    status.textContent = installed && engine ? "QWEN INTEGRADO" : (installed ? "MOTOR NO DISPONIBLE" : "MODELO PENDIENTE");
+    status.className = installed && engine ? "online" : "pending";
+    details.textContent = installed
+        ? (engine ? "Modelo GGUF disponible dentro de la APK. Se cargará al enviar un mensaje." : "GGUF detectado, pero llama.cpp no está disponible.")
+        : "No hay GGUF integrado. Puedes importarlo manualmente.";
+    document.getElementById("provider").textContent = installed && engine ? "Qwen local (Android)" : "ESPERANDO";
+    document.getElementById("model").textContent = installed ? "Modelo: Qwen GGUF" : "Modelo: pendiente";
+    document.getElementById("serverStatus").textContent = "NO NECESARIO (IA LOCAL)";
+    document.getElementById("serverStatus").className = "online";
+    document.getElementById("systemStatus").textContent = "● SISTEMA ANDROID";
+}
 if (window.JarvisDevice && typeof window.JarvisDevice.importNativeModel === "function") {
-    document.getElementById("nativeModelTools").style.display = "block";
+    updateNativeModelStatus();
 }
 /* INICIO */
 
