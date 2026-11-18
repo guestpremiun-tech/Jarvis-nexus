@@ -10,13 +10,14 @@ LIBS="$OUT/android-libs/arm64-v8a"
 KEY="$OUT/jarvis-debug.keystore"
 APK="$OUT/JARVIS-NEXUS-NATIVE.apk"
 
-for tool in aapt2 javac d8 zip zipalign apksigner unzip; do
+for tool in aapt2 javac java jar zip zipalign apksigner unzip; do
   command -v "$tool" >/dev/null || { echo "Falta herramienta: $tool"; exit 1; }
 done
 for f in "$SDK" "$JAVA_API" android/AndroidManifest.xml android/assets/index.html; do
   test -f "$f" || { echo "Falta archivo: $f"; exit 1; }
 done
 test -f "$KEY" || { echo "Falta keystore: $KEY"; exit 1; }
+test -f "$ROOT/tools/r8.jar" || { echo "Falta tools/r8.jar (D8 8.6.17)"; exit 1; }
 test -f "$LIBS/libjarvis_llama.so" || { echo "Falta motor JNI. Conserva build/android-libs."; exit 1; }
 test -f "$LIBS/libllama.so" || { echo "Falta llama.cpp nativo."; exit 1; }
 grep -q 'IMPORTAR QWEN GGUF' android/assets/index.html || { echo "La interfaz no incluye IMPORTAR QWEN GGUF"; exit 1; }
@@ -31,8 +32,9 @@ javac -g:none -source 8 -target 8 -bootclasspath "$JAVA_API" -d "$OUT/classes" @
 
 echo "[2/6] Generando DEX..."
 (cd "$OUT/classes" && jar cf "$OUT/jarvis-classes.jar" .)
-# D8 recibe un único JAR; se utiliza android.jar del SDK completo.
-d8 --lib "$SDK" --min-api 26 --output "$OUT/dex" "$OUT/jarvis-classes.jar"
+# Usar D8 8.6.17: la version D8 3.3.20-dev de Termux falla con MainActivity$1.class.
+java -Xmx512m -cp "$ROOT/tools/r8.jar" com.android.tools.r8.D8 \
+  --lib "$SDK" --min-api 26 --output "$OUT/dex" "$OUT/jarvis-classes.jar"
 test -s "$OUT/dex/classes.dex"
 
 echo "[3/6] Empaquetando interfaz actual..."
