@@ -40,6 +40,7 @@ java -Xmx512m -cp "$ROOT/tools/r8.jar" com.android.tools.r8.D8 \
 test -s "$OUT/dex/classes.dex"
 
 echo "[3/6] Empaquetando interfaz y modelo local (si existe)..."
+rm -rf "$ASSET_STAGE"
 mkdir -p "$ASSET_STAGE"
 cp android/assets/* "$ASSET_STAGE/"
 if [ -f "$MODEL" ]; then
