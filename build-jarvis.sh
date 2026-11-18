@@ -27,11 +27,12 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/apk-stage/lib/arm64-v8a"
 echo "[1/6] Compilando Java..."
 find android/src -name '*.java' -print > "$OUT/java-sources.txt"
 test -s "$OUT/java-sources.txt" || { echo "No hay fuentes Java"; exit 1; }
-javac -source 8 -target 8 -bootclasspath "$JAVA_API" -d "$OUT/classes" @"$OUT/java-sources.txt"
+javac -g:none -source 8 -target 8 -bootclasspath "$JAVA_API" -d "$OUT/classes" @"$OUT/java-sources.txt"
 
 echo "[2/6] Generando DEX..."
-find "$OUT/classes" -name '*.class' -print > "$OUT/class-files.txt"
-d8 --lib "$JAVA_API" --min-api 26 --output "$OUT/dex" $(cat "$OUT/class-files.txt")
+(cd "$OUT/classes" && jar cf "$OUT/jarvis-classes.jar" .)
+# D8 recibe un único JAR; se utiliza android.jar del SDK completo.
+d8 --lib "$SDK" --min-api 26 --output "$OUT/dex" "$OUT/jarvis-classes.jar"
 test -s "$OUT/dex/classes.dex"
 
 echo "[3/6] Empaquetando interfaz actual..."
