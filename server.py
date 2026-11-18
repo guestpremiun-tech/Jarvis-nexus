@@ -19,7 +19,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
             "application/json; charset=utf-8"
         )
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1:8000")
         self.send_header(
             "Access-Control-Allow-Methods",
             "GET, POST, OPTIONS"
@@ -77,13 +77,19 @@ class JarvisHandler(BaseHTTPRequestHandler):
                 }, 400)
                 return
 
-            data = json.loads(
-                self.rfile.read(size).decode("utf-8")
-            )
-
-            message = str(
-                data.get("message", "")
-            ).strip()
+            try:
+                data = json.loads(self.rfile.read(size).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                self.send_json({"ok": False, "answer": "JSON inválido"}, 400)
+                return
+            if not isinstance(data, dict):
+                self.send_json({"ok": False, "answer": "Se esperaba un objeto JSON"}, 400)
+                return
+            raw_message = data.get("message", "")
+            if not isinstance(raw_message, str):
+                self.send_json({"ok": False, "answer": "El mensaje debe ser texto"}, 400)
+                return
+            message = raw_message.strip()
 
             history = data.get("history", [])
 
