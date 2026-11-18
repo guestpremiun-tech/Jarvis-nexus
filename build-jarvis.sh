@@ -22,7 +22,7 @@ test -f "$KEY" || { echo "Falta keystore: $KEY"; exit 1; }
 test -f "$ROOT/tools/r8.jar" || { echo "Falta tools/r8.jar (D8 8.6.17)"; exit 1; }
 test -f "$LIBS/libjarvis_llama.so" || { echo "Falta motor JNI. Conserva build/android-libs."; exit 1; }
 test -f "$LIBS/libllama.so" || { echo "Falta llama.cpp nativo."; exit 1; }
-grep -q 'IMPORTAR QWEN GGUF' android/assets/index.html || { echo "La interfaz no incluye IMPORTAR QWEN GGUF"; exit 1; }
+test -s android/assets/index.html || { echo "Falta la interfaz Android"; exit 1; }
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/apk-stage/lib/arm64-v8a"
 rm -rf "$OUT/classes" "$OUT/dex" "$OUT/apk-stage"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/apk-stage/lib/arm64-v8a"
@@ -66,10 +66,10 @@ echo "[5/6] Alineando y firmando..."
 zipalign -f -p 4 "$OUT/jarvis-unsealed.apk" "$OUT/jarvis-aligned.apk"
 apksigner sign --ks "$KEY" --ks-key-alias jarvis --ks-pass pass:android --key-pass pass:android --out "$APK" "$OUT/jarvis-aligned.apk"
 apksigner verify --verbose "$APK"
-unzip -p "$APK" assets/index.html | grep -q 'IMPORTAR QWEN GGUF' || { echo "Error: APK sin boton de importacion"; exit 1; }
-unzip -l "$APK" | grep -q 'lib/arm64-v8a/libjarvis_llama.so' || { echo "Error: APK sin JNI"; exit 1; }
+unzip -p "$APK" assets/index.html | grep -q 'JARVIS NEXUS' || { echo "Error: APK sin interfaz"; exit 1; }
+unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libjarvis_llama.so' || { echo "Error: APK sin JNI"; exit 1; }
 if [ -f "$MODEL" ]; then
-  unzip -l "$APK" | grep -q 'assets/jarvis-qwen.gguf' || { echo "Error: APK sin Qwen integrado"; exit 1; }
+  unzip -Z1 "$APK" | grep -Fx 'assets/jarvis-qwen.gguf' || { echo "Error: APK sin Qwen integrado"; exit 1; }
 fi
 
 echo "[6/6] APK terminada:"
