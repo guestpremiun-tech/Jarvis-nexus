@@ -201,6 +201,7 @@ public class MainActivity extends Activity {
                     if (bytes < 1024 * 1024) throw new java.io.IOException("GGUF demasiado pequeño");
                     if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el modelo");
                     if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el modelo");
+                    if (localModelLoaded) { nativeUnloadModel(); localModelLoaded = false; }
                     aiEvent("imported", "Modelo importado (" + (bytes / 1048576) + " MB).");
                 } catch (Exception error) {
                     temporary.delete();
@@ -208,6 +209,45 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    // El GGUF incluido en assets se instala en almacenamiento privado la primera vez.
+    // Se ejecuta en inferenceQueue, nunca en el hilo de interfaz.
+    private File ensureNativeModel() throws java.io.IOException {
+        File directory = new File(getFilesDir(), "models");
+        if (!directory.exists() && !directory.mkdirs())
+            throw new java.io.IOException("No se pudo crear models");
+        File destination = new File(directory, "jarvis-qwen.gguf");
+        if (destination.isFile() && destination.length() > 1024 * 1024) return destination;
+        File temporary = new File(directory, "jarvis-qwen.gguf.tmp");
+        try (InputStream in = getAssets().open("jarvis-qwen.gguf");
+             FileOutputStream out = new FileOutputStream(temporary)) {
+            byte[] buffer = new byte[65536];
+            int count;
+            long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                out.write(buffer, 0, count);
+                total += count;
+            }
+            out.getFD().sync();
+            if (total < 1024 * 1024) throw new java.io.IOException("GGUF incompleto");
+            if (destination.exists() && !destination.delete())
+                throw new java.io.IOException("No se pudo reemplazar el modelo");
+            if (!temporary.renameTo(destination))
+                throw new java.io.IOException("No se pudo guardar el modelo");
+        } catch (java.io.IOException error) {
+            temporary.delete();
+            throw error;
+        }
+        return destination;
+    }
+
+    private boolean hasBundledModel() {
+        try (InputStream ignored = getAssets().open("jarvis-qwen.gguf")) {
+            return true;
+        } catch (java.io.IOException error) {
+            return false;
+        }
     }
 
     private void aiEvent(String type, String value) {
@@ -266,15 +306,20 @@ public class MainActivity extends Activity {
             return NATIVE_AI_AVAILABLE;
         }
         @JavascriptInterface public boolean hasNativeModel() {
-            return new File(getFilesDir(), "models/jarvis-qwen.gguf").isFile();
+            return new File(getFilesDir(), "models/jarvis-qwen.gguf").isFile() || hasBundledModel();
         }
         @JavascriptInterface public void askNativeAi(final String prompt) {
             if (!NATIVE_AI_AVAILABLE) { aiEvent("error", "Motor llama.cpp no incluido en esta compilación."); return; }
             inferenceQueue.execute(new Runnable() {
                 @Override public void run() {
                     try {
-                        File model = new File(getFilesDir(), "models/jarvis-qwen.gguf");
-                        if (!model.isFile()) { aiEvent("error", "Modelo GGUF no instalado dentro de la aplicación."); return; }
+                        File model;
+                        try {
+                            model = ensureNativeModel();
+                        } catch (java.io.IOException missing) {
+                            aiEvent("error", "No hay modelo GGUF integrado ni importado. Usa IMPORTAR QWEN GGUF.");
+                            return;
+                        }
                         if (!localModelLoaded) {
                             if (!nativeLoadModel(model.getAbsolutePath())) {
                                 aiEvent("error", "No se pudo cargar el modelo GGUF."); return;
