@@ -660,21 +660,56 @@ if ("speechSynthesis" in window) {
 
 /* HABLAR */
 
-function speak(text) {
-    if (!speakingEnabled) {
-        if (continuousMode) {
-            scheduleListening();
+function hasNativeTts() {
+    return !!(window.JarvisDevice &&
+        typeof window.JarvisDevice.speakText === "function");
+}
+
+window.jarvisNativeTtsEvent = function(type, value) {
+    if (type === "start") {
+        isSpeaking = true;
+        message.textContent = "JARVIS está hablando...";
+    } else if (type === "end") {
+        isSpeaking = false;
+        message.textContent = "Respuesta de voz completada.";
+        if (continuousMode) scheduleListening();
+    } else if (type === "error") {
+        isSpeaking = false;
+        message.textContent = value || "No se pudo reproducir la voz de Android.";
+        if (continuousMode) scheduleListening();
+    }
+};
+
+function speak(text, force = false) {
+    if (!speakingEnabled && !force) {
+        if (continuousMode) scheduleListening();
+        return;
+    }
+    if (!text || !text.trim()) return;
+
+    // En la APK usamos TTS Android, porque WebView puede carecer de speechSynthesis.
+    if (hasNativeTts()) {
+        try {
+            if (window.JarvisDevice.speakText(text)) {
+                isSpeaking = true;
+                message.textContent = "Preparando voz Android...";
+            } else {
+                isSpeaking = false;
+                message.textContent = "La voz Android no está lista. Esperá unos segundos y probá otra vez.";
+                if (continuousMode) scheduleListening();
+            }
+        } catch (error) {
+            isSpeaking = false;
+            message.textContent = "Error al comunicarse con el motor de voz Android.";
+            if (continuousMode) scheduleListening();
         }
         return;
     }
 
     if (!("speechSynthesis" in window)) {
-        message.textContent =
-            "Este navegador no admite voz sintetizada.";
+        message.textContent = "Este navegador no admite voz sintetizada.";
         return;
     }
-
-    if (!text || !text.trim()) return;
 
     speechSynthesis.cancel();
 
@@ -719,7 +754,7 @@ function speak(text) {
     };
 
     setTimeout(function() {
-        if (!speakingEnabled) return;
+        if (!speakingEnabled && !force) return;
 
         try {
             speechSynthesis.resume();
@@ -733,15 +768,7 @@ function speak(text) {
 }
 
 function testVoice() {
-    if (!("speechSynthesis" in window)) {
-        message.textContent =
-            "Tu navegador no admite voz sintetizada.";
-        return;
-    }
-
-    speak(
-        "Hola. Soy JARVIS NEXUS. Mi sistema de voz está funcionando."
-    );
+    speak("Hola. Soy JARVIS NEXUS. Mi sistema de voz está funcionando.", true);
 }
 
 /* ACTIVAR Y DESACTIVAR VOZ */
@@ -754,14 +781,12 @@ function toggleVoice() {
             ? "VOZ: ACTIVADA"
             : "VOZ: DESACTIVADA";
 
-    if (!speakingEnabled && "speechSynthesis" in window) {
-        speechSynthesis.cancel();
+    if (!speakingEnabled) {
+        if (hasNativeTts()) window.JarvisDevice.stopSpeech();
+        else if ("speechSynthesis" in window) speechSynthesis.cancel();
         isSpeaking = false;
         message.textContent = "Voz desactivada.";
-
-        if (continuousMode) {
-            scheduleListening();
-        }
+        if (continuousMode) scheduleListening();
     } else {
         message.textContent = "Voz activada.";
     }
@@ -1063,6 +1088,16 @@ async function sendMessage() {
         addMessage(text, "user");
         input.value = "";
         addMessage("Las alarmas con fecha o día específico aún no se programan automáticamente. Abre la app Reloj para confirmar el día y la hora.", "jarvis");
+        return;
+    }
+    // Mensaje especial local: no necesita servidor ni modelo GGUF.
+    if (/^(?:jarvis[,.: ]+)?(?:felic[ií]tame por mi cumplea[nñ]os|dime feliz cumplea[nñ]os|feliz cumplea[nñ]os)[.!?]*$/i.test(text)) {
+        const greeting = "¡Feliz cumpleaños! Soy JARVIS NEXUS. Te deseo un día lleno de alegría y sorpresas. ¡Misión cumpleaños completada!";
+        addMessage(text, "user");
+        addMessage(greeting, "jarvis");
+        input.value = "";
+        message.textContent = "Preparando saludo especial...";
+        speak(greeting, true);
         return;
     }
     const systemAction = detectSystemAction(text);
