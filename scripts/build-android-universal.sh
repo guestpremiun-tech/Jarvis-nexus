@@ -102,6 +102,14 @@ if [ "$WITH_NATIVE" = "1" ]; then
         mkdir -p "$STAGE/lib/$abi"
         cp "$LIB_ROOT/$abi"/*.so "$STAGE/lib/$abi/"
     done
+    # Comprimir el tamano de las bibliotecas quitando solo simbolos de depuracion.
+    # Las copias originales dentro de build/android-libs permanecen intactas.
+    if command -v llvm-strip >/dev/null 2>&1; then
+        for native_lib in "$STAGE"/lib/armeabi-v7a/*.so "$STAGE"/lib/arm64-v8a/*.so; do
+            llvm-strip --strip-debug "$native_lib"
+        done
+        echo "Bibliotecas optimizadas eliminando simbolos de depuracion."
+    fi
     # El cargador nativo requiere .so sin comprimir y con alineacion correcta.
     (cd "$STAGE" && zip -q -0 -u "$STAGE/unsigned.apk" \
         lib/armeabi-v7a/*.so lib/arm64-v8a/*.so)
