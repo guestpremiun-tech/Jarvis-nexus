@@ -1,7 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.jarvis.nexus">
+    package="com.jarvis.nexus"
+    android:versionCode="2"
+    android:versionName="2.3-arm32">
 
-    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- DEX/WebView no tienen dependencia de ARM64; compatible con ARM32. -->
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="33" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="JARVIS NEXUS"
@@ -13,8 +20,8 @@
             android:exported="true">
 
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
         </activity>
