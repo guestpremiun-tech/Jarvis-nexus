@@ -14,6 +14,9 @@ import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import java.util.Locale;
 import android.speech.RecognizerIntent;
 import android.speech.RecognitionListener;
 import android.os.Handler;
@@ -34,6 +37,10 @@ public class MainActivity extends Activity {
     private static final int VOICE_PERMISSION_REQUEST = 502;
     private static final int MODEL_PICK_REQUEST = 503;
     private SpeechRecognizer voiceRecognizer;
+    private TextToSpeech speechEngine;
+    private volatile boolean nativeTtsReady = false;
+    private volatile String currentUtteranceId;
+    private long utteranceCounter = 0;
     private boolean voiceActive = false;
     private final ExecutorService inferenceQueue = Executors.newSingleThreadExecutor();
     private volatile boolean localModelLoaded = false;
@@ -81,6 +88,7 @@ public class MainActivity extends Activity {
         });
 
         setContentView(webView);
+        initNativeTts();
 
         webView.loadUrl("file:///android_asset/index.html");
     }
@@ -103,6 +111,69 @@ public class MainActivity extends Activity {
             grantResults[0] == PackageManager.PERMISSION_GRANTED) startWakeService();
     }
 
+
+
+    // Voz Android para el WebView: funciona incluso si speechSynthesis no existe.
+    private void nativeTtsEvent(final String type, final String value) {
+        final String js = "window.jarvisNativeTtsEvent && window.jarvisNativeTtsEvent(" +
+            JSONObject.quote(type) + "," + JSONObject.quote(value == null ? "" : value) + ")";
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (webView != null) webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private void initNativeTts() {
+        speechEngine = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+            @Override public void onInit(final int status) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (status != TextToSpeech.SUCCESS || speechEngine == null) {
+                            nativeTtsReady = false;
+                            nativeTtsEvent("error", "No se pudo iniciar el motor de voz Android.");
+                            return;
+                        }
+                        Locale language = null;
+                        Locale[] choices = {
+                            new Locale("es", "PY"), new Locale("es", "MX"),
+                            new Locale("es", "ES"), new Locale("es")
+                        };
+                        for (Locale candidate : choices) {
+                            if (speechEngine.isLanguageAvailable(candidate) >= TextToSpeech.LANG_AVAILABLE) {
+                                language = candidate;
+                                break;
+                            }
+                        }
+                        if (language == null ||
+                            speechEngine.setLanguage(language) < TextToSpeech.LANG_AVAILABLE) {
+                            nativeTtsReady = false;
+                            nativeTtsEvent("error", "No hay una voz en español instalada. Revisa Texto a voz en Ajustes.");
+                            return;
+                        }
+                        speechEngine.setPitch(0.95f);
+                        speechEngine.setSpeechRate(1.0f);
+                        speechEngine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override public void onStart(String id) {
+                                if (id.equals(currentUtteranceId)) nativeTtsEvent("start", "");
+                            }
+                            @Override public void onDone(String id) {
+                                if (id.equals(currentUtteranceId)) nativeTtsEvent("end", "");
+                            }
+                            @Override public void onError(String id) {
+                                if (id.equals(currentUtteranceId))
+                                    nativeTtsEvent("error", "Android no pudo reproducir la voz.");
+                            }
+                            @Override public void onStop(String id, boolean interrupted) {
+                                if (id.equals(currentUtteranceId)) nativeTtsEvent("end", "");
+                            }
+                        });
+                        nativeTtsReady = true;
+                    }
+                });
+            }
+        });
+    }
 
     private void voiceEvent(String type, String value) {
         if (webView == null) return;
@@ -171,6 +242,13 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        nativeTtsReady = false;
+        currentUtteranceId = null;
+        if (speechEngine != null) {
+            speechEngine.stop();
+            speechEngine.shutdown();
+            speechEngine = null;
+        }
         stopNativeVoice();
         inferenceQueue.execute(new Runnable() {
             @Override public void run() {
@@ -281,6 +359,41 @@ public class MainActivity extends Activity {
     }
 
     private class DeviceInfo {
+
+        @JavascriptInterface public boolean speakText(final String words) {
+            if (!nativeTtsReady || speechEngine == null || words == null || words.trim().isEmpty())
+                return false;
+            final String phrase = words.length() > 3000 ? words.substring(0, 3000) : words;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!nativeTtsReady || speechEngine == null) {
+                        nativeTtsEvent("error", "Motor de voz no disponible.");
+                        return;
+                    }
+                    final String id = "jarvis-tts-" + (++utteranceCounter);
+                    currentUtteranceId = id;
+                    if (speechEngine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, id) ==
+                        TextToSpeech.ERROR) {
+                        nativeTtsEvent("error", "No se pudo iniciar la voz de Android.");
+                    }
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface public boolean isNativeTtsReady() {
+            return nativeTtsReady;
+        }
+
+        @JavascriptInterface public void stopSpeech() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    currentUtteranceId = null;
+                    if (speechEngine != null) speechEngine.stop();
+                }
+            });
+        }
+
         @JavascriptInterface public void importNativeModel() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
