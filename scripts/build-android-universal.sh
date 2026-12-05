@@ -129,8 +129,17 @@ echo "[5/6] Alineando y firmando con la llave existente..."
 zipalign -f -p 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk"
 # Firmar primero en temporal: no sobrescribir la APK buena si algo falla.
 SIGNED="$STAGE/signed.apk"
+# Por defecto solicita la contrasena interactivamente. En CI puede venir
+# de variables de entorno, nunca como texto fijo en el repositorio.
+SIGN_OPTIONS=()
+if [ -n "${JARVIS_KEYSTORE_PASS:-}" ]; then
+    SIGN_OPTIONS+=(--ks-pass env:JARVIS_KEYSTORE_PASS)
+fi
+if [ -n "${JARVIS_KEY_PASS:-}" ]; then
+    SIGN_OPTIONS+=(--key-pass env:JARVIS_KEY_PASS)
+fi
 apksigner sign --ks "$KEY" --ks-key-alias jarvis \
-    --out "$SIGNED" "$STAGE/aligned.apk"
+    "${SIGN_OPTIONS[@]}" --out "$SIGNED" "$STAGE/aligned.apk"
 
 echo "[6/6] Verificando el paquete..."
 apksigner verify --verbose "$SIGNED"
