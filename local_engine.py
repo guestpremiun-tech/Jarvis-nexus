@@ -1,3 +1,4 @@
+import atexit
 import json
 import subprocess
 import threading
@@ -16,6 +17,22 @@ API = f"http://{HOST}:{PORT}"
 
 _lock = threading.Lock()
 _process = None
+
+
+def _stop_owned_engine():
+    """Detener solo el llama-server que inicio este proceso, no uno externo."""
+    process = _process
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=3)
+
+
+atexit.register(_stop_owned_engine)
 
 
 def _health():
@@ -50,6 +67,10 @@ def _start():
         else:
             log_path = BASE / "logs" / "llama-server.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
+            # La salida de llama.cpp puede crecer indefinidamente.
+            if log_path.is_file() and log_path.stat().st_size > 2 * 1024 * 1024:
+                rotated = log_path.with_name("llama-server.previous.log")
+                log_path.replace(rotated)
 
             command = [
                 str(LLAMA),
@@ -91,6 +112,7 @@ def _start():
 
             time.sleep(2)
 
+        _stop_owned_engine()
         raise RuntimeError(
             "Qwen tardó demasiado en iniciar. Revisa logs/llama-server.log"
         )
