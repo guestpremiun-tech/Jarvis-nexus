@@ -20,7 +20,15 @@ Las siguientes verificaciones fueron **confirmadas por el desarrollador en su di
 
 # JARVIS NEXUS
 
-Asistente Android experimental con interfaz HTML/CSS/JavaScript, integración Java (WebView y funciones del teléfono) y motor de IA local C++/llama.cpp mediante JNI. El modelo GGUF puede empaquetarse automáticamente en la APK si existe `models/jarvis-qwen-0.5b-q4.gguf` al compilar; de lo contrario, se admite importación manual.
+## Revisión de calidad — 5 de diciembre de 2026
+
+La rama `fix/auditoria-android-universal-20261205` parte de la versión Android más reciente, con voz nativa. Corrige riesgos de importación GGUF, límites JNI, scripts de firma y mensajes de diagnóstico; añade pruebas automatizadas de Python, JavaScript, Java y APK ligera. Consultá [el informe de auditoría](docs/AUDITORIA-2026-12-05.md).
+
+**Hay dos métodos de empaquetado distintos:** `build-jarvis.sh` genera el APK ARM64 con motor JNI previamente compilado; `scripts/build-android-universal.sh` genera por defecto una APK ligera instalable en ARM32 y ARM64, **sin Qwen JNI**. El modo nativo universal requiere bibliotecas para ambas arquitecturas. Las mejoras de la auditoría no se han fusionado todavía en `main`; deben probarse primero.
+
+
+
+Asistente Android experimental con interfaz HTML/CSS/JavaScript, integración Java (WebView y funciones del teléfono) y motor de IA local C++/llama.cpp mediante JNI. El modelo GGUF puede empaquetarse en la compilación **ARM64 original** si existe `models/jarvis-qwen-0.5b-q4.gguf`. La compilación **universal ligera** omite el modelo y las bibliotecas JNI por defecto; importar un GGUF solo resulta útil cuando el motor nativo está instalado.
 
 > **Estado: en desarrollo.** Se han implementado chat Qwen nativo, importación automática opcional del GGUF y acciones Android mediante intents. La compilación y cada acción requieren validación en dispositivos reales antes de un lanzamiento público.
 
