@@ -35,3 +35,23 @@ jobs:
           find android/src -name '*.java' -print > /tmp/jarvis-sources.txt
           javac -g:none -source 8 -target 8 -bootclasspath "$SDK_JAR" \
             -d /tmp/jarvis-java-classes @/tmp/jarvis-sources.txt
+      - name: Empaquetar y firmar APK universal ligera con clave temporal
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -n "$TOOLS"
+          test -s "$TOOLS/lib/d8.jar"
+          export PATH="$TOOLS:$PATH"
+          export JARVIS_ANDROID_JAR="$(find "$ANDROID_HOME/platforms" -maxdepth 2 -name android.jar | sort -V | tail -n 1)"
+          export JARVIS_JAVA_API="$JARVIS_ANDROID_JAR"
+          export JARVIS_R8_JAR="$TOOLS/lib/d8.jar"
+          export JARVIS_KEYSTORE="$RUNNER_TEMP/jarvis-ci.keystore"
+          export JARVIS_KEYSTORE_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          export JARVIS_KEY_PASS="$JARVIS_KEYSTORE_PASS"
+          keytool -genkeypair -noprompt -alias jarvis -keyalg RSA -keysize 2048 \
+            -storetype PKCS12 -validity 1 -keystore "$JARVIS_KEYSTORE" \
+            -storepass "$JARVIS_KEYSTORE_PASS" -keypass "$JARVIS_KEY_PASS" \
+            -dname "CN=Jarvis CI, O=Tests" >/dev/null 2>&1
+          bash scripts/build-android-universal.sh
+          test -s build/JARVIS-NEXUS-UNIVERSAL-ARM32-ARM64.apk
