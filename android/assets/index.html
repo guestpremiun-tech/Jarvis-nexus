@@ -579,7 +579,7 @@ footer{letter-spacing:2px;text-transform:uppercase}
 </main>
 
 <footer>
-    JARVIS NEXUS v2.0.0-beta // OFFLINE COMMAND SYSTEM
+    JARVIS NEXUS v2.1.0-beta // OFFLINE COMMAND SYSTEM
 </footer>
 
 <script>
@@ -1429,6 +1429,10 @@ function deckRunDiagnostics() {
             results.push("Biblioteca IA: " + (device.isNativeAiAvailable() ? "disponible" : "no disponible"));
             results.push("Modelo GGUF: " + (device.hasNativeModel() ? "detectado" : "no detectado"));
             results.push("Batería: " + device.getBatteryPercent() + "%");
+            if (typeof device.isNativeTtsReady === "function") {
+                results.push("Voz Android: " +
+                    (device.isNativeTtsReady() ? "lista" : "no disponible o cargando"));
+            }
         } catch (error) {
             results.push("Error de diagnóstico: " + String(error.message || error));
         }
@@ -1548,18 +1552,20 @@ function updateNativeModelStatus() {
     const installed = device.hasNativeModel();
     const tools = document.getElementById("nativeModelTools");
     const button = document.getElementById("modelImportButton");
-    tools.style.display = installed ? "none" : "block";
+    tools.style.display = !installed && engine ? "block" : "none";
     button.textContent = "IMPORTAR QWEN GGUF";
     const status = document.getElementById("qwenStatus");
     const details = document.getElementById("qwenDetails");
     status.textContent = installed && engine ? "QWEN INTEGRADO" : (installed ? "MOTOR NO DISPONIBLE" : "MODELO PENDIENTE");
-    status.className = installed && engine ? "online" : "pending";
-    details.textContent = installed
-        ? (engine ? "Modelo GGUF disponible dentro de la APK. Se cargará al enviar un mensaje." : "GGUF detectado, pero llama.cpp no está disponible.")
-        : "No hay GGUF integrado. Puedes importarlo manualmente.";
+    status.className = installed && engine ? "online" : (engine ? "pending" : "offline");
+    details.textContent = !engine
+        ? "APK ligera: alarmas, aplicaciones y voz Android disponibles. Para conversar offline se necesita el motor JNI."
+        : (installed ? "GGUF disponible. Se cargará al enviar un mensaje."
+            : "Motor instalado, pero falta el GGUF. Puedes importarlo manualmente.");
     document.getElementById("provider").textContent = installed && engine ? "Qwen local (Android)" : "ESPERANDO";
     document.getElementById("model").textContent = installed ? "Modelo: Qwen GGUF" : "Modelo: pendiente";
-    document.getElementById("serverStatus").textContent = "NO NECESARIO (IA LOCAL)";
+    document.getElementById("serverStatus").textContent = "NO NECESARIO (APP ANDROID)";
+    document.getElementById("lastScan").textContent = "Diagnóstico: ejecución nativa Android";
     document.getElementById("serverStatus").className = "online";
     document.getElementById("systemStatus").textContent = "● SISTEMA ANDROID";
 }
