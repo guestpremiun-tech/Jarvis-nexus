@@ -36,6 +36,8 @@ public class MainActivity extends Activity {
     private static final int AUDIO_PERMISSION_REQUEST = 501;
     private static final int VOICE_PERMISSION_REQUEST = 502;
     private static final int MODEL_PICK_REQUEST = 503;
+    // Limite defensivo para no agotar almacenamiento al importar/cargar un GGUF.
+    private static final long MAX_MODEL_BYTES = 1024L * 1024L * 1024L;
     private SpeechRecognizer voiceRecognizer;
     private TextToSpeech speechEngine;
     private volatile boolean nativeTtsReady = false;
@@ -284,15 +286,21 @@ public class MainActivity extends Activity {
                     int n;
                     long bytes = 0;
                     while ((n = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, n);
                         bytes += n;
+                        if (bytes > MAX_MODEL_BYTES)
+                            throw new java.io.IOException("GGUF supera el limite de 1 GiB");
+                        out.write(buffer, 0, n);
                     }
                     out.getFD().sync();
-                    if (bytes < 1024 * 1024) throw new java.io.IOException("GGUF demasiado pequeño");
                     verifyGguf(temporary);
-                    if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el modelo");
-                    if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el modelo");
-                    if (localModelLoaded) { nativeUnloadModel(); localModelLoaded = false; }
+                    // En el mismo directorio, renameTo reemplaza atomicamente en Android.
+                    // Nunca borrar primero el modelo anterior: si falla, debe conservarse.
+                    if (!temporary.renameTo(destination))
+                        throw new java.io.IOException("No se pudo guardar el modelo; se conservo el anterior");
+                    if (localModelLoaded && NATIVE_AI_AVAILABLE) {
+                        nativeUnloadModel();
+                        localModelLoaded = false;
+                    }
                     aiEvent("imported", "Modelo importado (" + (bytes / 1048576) + " MB).");
                 } catch (Exception error) {
                     temporary.delete();
@@ -309,7 +317,14 @@ public class MainActivity extends Activity {
         if (!directory.exists() && !directory.mkdirs())
             throw new java.io.IOException("No se pudo crear models");
         File destination = new File(directory, "jarvis-qwen.gguf");
-        if (destination.isFile() && destination.length() > 1024 * 1024) return destination;
+        if (destination.isFile()) {
+            try {
+                verifyGguf(destination);
+                return destination;
+            } catch (java.io.IOException invalid) {
+                // Modelo previo corrupto: restaurar desde los assets si existe.
+            }
+        }
         File temporary = new File(directory, "jarvis-qwen.gguf.tmp");
         try (InputStream in = getAssets().open("jarvis-qwen.gguf");
              FileOutputStream out = new FileOutputStream(temporary)) {
@@ -317,16 +332,15 @@ public class MainActivity extends Activity {
             int count;
             long total = 0;
             while ((count = in.read(buffer)) != -1) {
-                out.write(buffer, 0, count);
                 total += count;
+                if (total > MAX_MODEL_BYTES)
+                    throw new java.io.IOException("Modelo integrado supera 1 GiB");
+                out.write(buffer, 0, count);
             }
             out.getFD().sync();
-            if (total < 1024 * 1024) throw new java.io.IOException("GGUF incompleto");
             verifyGguf(temporary);
-            if (destination.exists() && !destination.delete())
-                throw new java.io.IOException("No se pudo reemplazar el modelo");
             if (!temporary.renameTo(destination))
-                throw new java.io.IOException("No se pudo guardar el modelo");
+                throw new java.io.IOException("No se pudo guardar el modelo integrado");
         } catch (java.io.IOException error) {
             temporary.delete();
             throw error;
@@ -335,6 +349,9 @@ public class MainActivity extends Activity {
     }
 
     private static void verifyGguf(File file) throws java.io.IOException {
+        if (!file.isFile() || file.length() < 1024L * 1024L ||
+            file.length() > MAX_MODEL_BYTES)
+            throw new java.io.IOException("Tamano del modelo GGUF fuera del limite permitido");
         try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
             byte[] magic = new byte[4];
             if (input.read(magic) != 4 || magic[0] != 71 || magic[1] != 71 || magic[2] != 85 || magic[3] != 70)
@@ -483,7 +500,9 @@ public class MainActivity extends Activity {
             return NATIVE_AI_AVAILABLE;
         }
         @JavascriptInterface public boolean hasNativeModel() {
-            return new File(getFilesDir(), "models/jarvis-qwen.gguf").isFile() || hasBundledModel();
+            File imported = new File(getFilesDir(), "models/jarvis-qwen.gguf");
+            return (imported.isFile() && imported.length() >= 1024L * 1024L &&
+                    imported.length() <= MAX_MODEL_BYTES) || hasBundledModel();
         }
         @JavascriptInterface public void askNativeAi(final String prompt) {
             if (!NATIVE_AI_AVAILABLE) { aiEvent("error", "Motor llama.cpp no incluido en esta compilación."); return; }
