@@ -114,29 +114,33 @@ def ask_local(history, message):
         }
     ]
 
-    for item in history[-10:]:
-        if not isinstance(item, dict):
+    # Con 1024 tokens de contexto, reenviar 10 turnos de 2000 caracteres
+    # puede sobrepasar la ventana del modelo. Priorizar los mas recientes.
+    recent = []
+    budget = 900
+    for item in reversed(history[-8:]):
+        if not isinstance(item, dict) or budget <= 0:
             continue
-
         role = item.get("role")
         content = item.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+        content = content.strip()
+        if not content:
+            continue
+        excerpt = content[:min(len(content), budget, 450)]
+        recent.append({"role": role, "content": excerpt})
+        budget -= len(excerpt)
+    messages.extend(reversed(recent))
 
-        if role in ("user", "assistant") and isinstance(content, str):
-            messages.append({
-                "role": role,
-                "content": content[:2000]
-            })
-
-    messages.append({
-        "role": "user",
-        "content": message[:4000]
-    })
+    # Limite conservador por caracteres; el limite real depende del tokenizer.
+    messages.append({"role": "user", "content": message[:1200]})
 
     payload = {
         "model": "jarvis-qwen",
         "messages": messages,
         "temperature": 0.7,
-        "max_tokens": 180,
+        "max_tokens": 160,
         "stream": False
     }
 
@@ -151,7 +155,10 @@ def ask_local(history, message):
 
     try:
         with urllib.request.urlopen(req, timeout=180) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            raw = response.read(131073)
+            if len(raw) > 131072:
+                raise RuntimeError("Respuesta local excede el limite permitido")
+            result = json.loads(raw.decode("utf-8"))
 
         answer = result["choices"][0]["message"]["content"]
 
@@ -168,10 +175,11 @@ def ask_local(history, message):
 
 def get_local_status():
     """Read-only status: never start the model just to render the HUD."""
+    installed = MODEL.is_file()
     return {
         "model": MODEL.name,
-        "model_installed": MODEL.is_file(),
-        "model_bytes": MODEL.stat().st_size if MODEL.is_file() else 0,
+        "model_installed": installed,
+        "model_bytes": MODEL.stat().st_size if installed else 0,
         "engine_installed": LLAMA.is_file(),
         "engine_running": _health(),
         "mode": "Termux / llama.cpp",
