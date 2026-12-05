@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 BUILD="$ROOT/build"
 SDK="$(printenv JARVIS_ANDROID_JAR 2>/dev/null || true)"
-JAVA_API="$PREFIX/share/java/android.jar"
+JAVA_API="${JARVIS_JAVA_API:-${PREFIX:-/no-termux-prefix}/share/java/android.jar}"
 R8_JAR="$ROOT/tools/r8.jar"
 KEY="$BUILD/jarvis-debug.keystore"
 LIB_ROOT="$BUILD/android-libs"
@@ -64,6 +64,13 @@ fi
 
 mkdir -p "$BUILD"
 STAGE="$(mktemp -d "$BUILD/universal-stage.XXXXXXXX")"
+# No dejar cientos de megabytes duplicados tras cada compilacion.
+cleanup_stage() {
+    if [ "${JARVIS_KEEP_STAGE:-0}" != "1" ]; then
+        rm -rf -- "$STAGE"
+    fi
+}
+trap cleanup_stage EXIT
 mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/assets"
 
 echo "[1/6] Compilando todas las clases Java y manteniendo las funciones Android..."
@@ -120,27 +127,46 @@ fi
 
 echo "[5/6] Alineando y firmando con la llave existente..."
 zipalign -f -p 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk"
+# Firmar primero en temporal: no sobrescribir la APK buena si algo falla.
+SIGNED="$STAGE/signed.apk"
+# Por defecto solicita la contrasena interactivamente. En CI puede venir
+# de variables de entorno, nunca como texto fijo en el repositorio.
+SIGN_OPTIONS=()
+if [ -n "${JARVIS_KEYSTORE_PASS:-}" ]; then
+    SIGN_OPTIONS+=(--ks-pass env:JARVIS_KEYSTORE_PASS)
+fi
+if [ -n "${JARVIS_KEY_PASS:-}" ]; then
+    SIGN_OPTIONS+=(--key-pass env:JARVIS_KEY_PASS)
+fi
 apksigner sign --ks "$KEY" --ks-key-alias jarvis \
-    --out "$OUT" "$STAGE/aligned.apk"
+    "${SIGN_OPTIONS[@]}" --out "$SIGNED" "$STAGE/aligned.apk"
 
 echo "[6/6] Verificando el paquete..."
-apksigner verify --verbose "$OUT"
-unzip -Z1 "$OUT" | grep -Fqx AndroidManifest.xml
-unzip -Z1 "$OUT" | grep -Fqx classes.dex
-unzip -Z1 "$OUT" | grep -Fqx assets/index.html
+apksigner verify --verbose "$SIGNED"
+zipalign -c -p 4 "$SIGNED"
+# Una sola lectura del ZIP: evita fallos por SIGPIPE de unzip con pipefail.
+unzip -Z1 "$SIGNED" > "$STAGE/entries.txt"
+grep -Fqx AndroidManifest.xml "$STAGE/entries.txt"
+grep -Fqx classes.dex "$STAGE/entries.txt"
+grep -Fqx assets/index.html "$STAGE/entries.txt"
 
 if [ "$WITH_NATIVE" = "1" ]; then
     for abi in armeabi-v7a arm64-v8a; do
-        unzip -Z1 "$OUT" | grep -Fqx "lib/$abi/libjarvis_llama.so"
+        grep -Fqx "lib/$abi/libjarvis_llama.so" "$STAGE/entries.txt" || {
+            echo "Falta el motor JNI para $abi" >&2
+            exit 1
+        }
     done
-elif unzip -Z1 "$OUT" | grep -Eq '^lib/'; then
+elif grep -Eq '^lib/' "$STAGE/entries.txt"; then
     echo "El paquete ligero tiene bibliotecas nativas inesperadas." >&2
     exit 1
 fi
 
+mv -f -- "$SIGNED" "$OUT"
 echo ""
-echo "APK universal preparada: $OUT"
-echo "El codigo Java y el WebView sirven para ARM32 y ARM64."
-echo "Modo JNI activado: $WITH_NATIVE"
-echo "Intermedios conservados en: $STAGE"
+echo "APK universal verificada: $OUT"
+ls -lh "$OUT"
+echo "Java y WebView funcionan con ARM32 y ARM64."
+echo "Motor JNI dual: $WITH_NATIVE"
+echo "Para conservar los temporales: JARVIS_KEEP_STAGE=1"
 

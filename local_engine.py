@@ -1,3 +1,4 @@
+import atexit
 import json
 import subprocess
 import threading
@@ -16,6 +17,22 @@ API = f"http://{HOST}:{PORT}"
 
 _lock = threading.Lock()
 _process = None
+
+
+def _stop_owned_engine():
+    """Detener solo el llama-server que inicio este proceso, no uno externo."""
+    process = _process
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=3)
+
+
+atexit.register(_stop_owned_engine)
 
 
 def _health():
@@ -50,6 +67,10 @@ def _start():
         else:
             log_path = BASE / "logs" / "llama-server.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
+            # La salida de llama.cpp puede crecer indefinidamente.
+            if log_path.is_file() and log_path.stat().st_size > 2 * 1024 * 1024:
+                rotated = log_path.with_name("llama-server.previous.log")
+                log_path.replace(rotated)
 
             command = [
                 str(LLAMA),
@@ -91,6 +112,7 @@ def _start():
 
             time.sleep(2)
 
+        _stop_owned_engine()
         raise RuntimeError(
             "Qwen tardó demasiado en iniciar. Revisa logs/llama-server.log"
         )
@@ -114,29 +136,33 @@ def ask_local(history, message):
         }
     ]
 
-    for item in history[-10:]:
-        if not isinstance(item, dict):
+    # Con 1024 tokens de contexto, reenviar 10 turnos de 2000 caracteres
+    # puede sobrepasar la ventana del modelo. Priorizar los mas recientes.
+    recent = []
+    budget = 900
+    for item in reversed(history[-8:]):
+        if not isinstance(item, dict) or budget <= 0:
             continue
-
         role = item.get("role")
         content = item.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+        content = content.strip()
+        if not content:
+            continue
+        excerpt = content[:min(len(content), budget, 450)]
+        recent.append({"role": role, "content": excerpt})
+        budget -= len(excerpt)
+    messages.extend(reversed(recent))
 
-        if role in ("user", "assistant") and isinstance(content, str):
-            messages.append({
-                "role": role,
-                "content": content[:2000]
-            })
-
-    messages.append({
-        "role": "user",
-        "content": message[:4000]
-    })
+    # Limite conservador por caracteres; el limite real depende del tokenizer.
+    messages.append({"role": "user", "content": message[:1200]})
 
     payload = {
         "model": "jarvis-qwen",
         "messages": messages,
         "temperature": 0.7,
-        "max_tokens": 180,
+        "max_tokens": 160,
         "stream": False
     }
 
@@ -151,7 +177,10 @@ def ask_local(history, message):
 
     try:
         with urllib.request.urlopen(req, timeout=180) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            raw = response.read(131073)
+            if len(raw) > 131072:
+                raise RuntimeError("Respuesta local excede el limite permitido")
+            result = json.loads(raw.decode("utf-8"))
 
         answer = result["choices"][0]["message"]["content"]
 
@@ -168,10 +197,11 @@ def ask_local(history, message):
 
 def get_local_status():
     """Read-only status: never start the model just to render the HUD."""
+    installed = MODEL.is_file()
     return {
         "model": MODEL.name,
-        "model_installed": MODEL.is_file(),
-        "model_bytes": MODEL.stat().st_size if MODEL.is_file() else 0,
+        "model_installed": installed,
+        "model_bytes": MODEL.stat().st_size if installed else 0,
         "engine_installed": LLAMA.is_file(),
         "engine_running": _health(),
         "mode": "Termux / llama.cpp",

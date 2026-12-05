@@ -7,7 +7,7 @@ OUT="$ROOT/build"
 SDK="$HOME/android-sdk/android.jar"
 JAVA_API="$PREFIX/share/java/android.jar"
 LIBS="$OUT/android-libs/arm64-v8a"
-KEY="$OUT/jarvis-debug.keystore"
+KEY="${JARVIS_KEYSTORE:-$OUT/jarvis-debug.keystore}"
 APK="$OUT/JARVIS-NEXUS-NATIVE.apk"
 MODEL="$ROOT/models/jarvis-qwen-0.5b-q4.gguf"
 ASSET_STAGE="$OUT/bundled-assets"
@@ -64,13 +64,19 @@ cp "$LIBS"/*.so "$OUT/apk-stage/lib/arm64-v8a/"
 
 echo "[5/6] Alineando y firmando..."
 zipalign -f -p 4 "$OUT/jarvis-unsealed.apk" "$OUT/jarvis-aligned.apk"
-apksigner sign --ks "$KEY" --ks-key-alias jarvis --ks-pass pass:android --key-pass pass:android --out "$APK" "$OUT/jarvis-aligned.apk"
-apksigner verify --verbose "$APK"
-unzip -p "$APK" assets/index.html | grep -q 'JARVIS NEXUS' || { echo "Error: APK sin interfaz"; exit 1; }
-unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libjarvis_llama.so' || { echo "Error: APK sin JNI"; exit 1; }
+# Solicita la contrasena sin escribirla en el script, logs ni argumentos.
+SIGNED="$OUT/JARVIS-NEXUS-NATIVE.candidate.apk"
+apksigner sign --ks "$KEY" --ks-key-alias jarvis --out "$SIGNED" "$OUT/jarvis-aligned.apk"
+apksigner verify --verbose "$SIGNED"
+zipalign -c -p 4 "$SIGNED"
+unzip -Z1 "$SIGNED" > "$OUT/jarvis-entries.txt"
+grep -Fqx 'assets/index.html' "$OUT/jarvis-entries.txt" || { echo "Error: APK sin interfaz"; exit 1; }
+grep -Fqx 'classes.dex' "$OUT/jarvis-entries.txt" || { echo "Error: APK sin DEX"; exit 1; }
+grep -Fqx 'lib/arm64-v8a/libjarvis_llama.so' "$OUT/jarvis-entries.txt" || { echo "Error: APK sin JNI"; exit 1; }
 if [ -f "$MODEL" ]; then
-  unzip -Z1 "$APK" | grep -Fx 'assets/jarvis-qwen.gguf' || { echo "Error: APK sin Qwen integrado"; exit 1; }
+  grep -Fqx 'assets/jarvis-qwen.gguf' "$OUT/jarvis-entries.txt" || { echo "Error: APK sin Qwen integrado"; exit 1; }
 fi
+mv -f "$SIGNED" "$APK"
 
 echo "[6/6] APK terminada:"
 ls -lh "$APK"

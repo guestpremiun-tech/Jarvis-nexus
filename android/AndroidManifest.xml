@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.nexus"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="2"
+    android:versionName="2.1.0-beta">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
 
@@ -25,7 +25,7 @@
     <application
         android:label="JARVIS NEXUS"
         android:theme="@android:style/Theme.Material.NoActionBar"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
         <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone"/>
 

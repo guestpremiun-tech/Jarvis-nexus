@@ -26,10 +26,15 @@ import android.speech.tts.TextToSpeech;
 import android.os.Bundle;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class WakeService extends Service implements RecognitionListener {
     public static final String STOP = "com.jarvis.nexus.STOP_WAKE";
     private static final String CHANNEL = "jarvis_wake";
+    // La palabra de activacion debe estar completa, no dentro de otra palabra.
+    private static final Pattern WAKE_WORD =
+        Pattern.compile("(?iu)(?<!\\p{L})jarvis(?!\\p{L})");
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
@@ -55,8 +60,16 @@ public class WakeService extends Service implements RecognitionListener {
         }
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             @Override public void onInit(int status) {
-                if (status == TextToSpeech.SUCCESS && tts != null)
-                    tts.setLanguage(new Locale("es", "PY"));
+                if (status != TextToSpeech.SUCCESS || tts == null) return;
+                for (Locale choice : new Locale[]{
+                        new Locale("es", "PY"),
+                        new Locale("es", "MX"),
+                        new Locale("es", "ES"),
+                        new Locale("es")}) {
+                    if (tts.isLanguageAvailable(choice) >= TextToSpeech.LANG_AVAILABLE &&
+                        tts.setLanguage(choice) >= TextToSpeech.LANG_AVAILABLE)
+                        break;
+                }
             }
         });
     }
@@ -262,11 +275,11 @@ public class WakeService extends Service implements RecognitionListener {
         boolean detected = false;
         String inlineCommand = "";
         if (phrases != null) for (String phrase : phrases) {
-            String lower = phrase.toLowerCase(Locale.ROOT);
-            int pos = lower.indexOf("jarvis");
-            if (pos >= 0) {
+            Matcher wake = WAKE_WORD.matcher(phrase);
+            if (wake.find()) {
                 detected = true;
-                inlineCommand = phrase.substring(pos + "jarvis".length()).trim();
+                inlineCommand = phrase.substring(wake.end())
+                    .replaceFirst("^[\\p{Punct}\\s]+", "").trim();
                 break;
             }
         }

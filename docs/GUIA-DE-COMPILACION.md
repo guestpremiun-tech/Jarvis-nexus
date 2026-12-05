@@ -22,7 +22,7 @@ android/native/jarvis_llama.cpp
       Modelo local .gguf
 ```
 
-El modelo GGUF no está dentro de la APK de ~10 MB: se importa por separado y ocupa almacenamiento adicional. El motor local todavía requiere pruebas en Android real.
+La APK universal ligera no incluye el modelo GGUF ni el motor nativo de Qwen. La compilación ARM64 original puede incluirlos si están disponibles, pero ocupará mucho más espacio. El motor local requiere pruebas en Android real.
 
 ## 2. Qué aprender primero
 
@@ -85,7 +85,7 @@ git pull --ff-only origin feature/android-open-apps
 - `~/android-sdk/android.jar` (SDK Android).
 - `$PREFIX/share/java/android.jar` (compilación Java en Termux).
 - `aapt2`, `javac`, `d8`, `jar`, `zip`, `zipalign`, `apksigner` y `unzip`.
-- `build/jarvis-debug.keystore` con alias `jarvis` y contraseña `android` **solo para desarrollo**.
+- `build/jarvis-debug.keystore` con alias `jarvis`. La contraseña se solicita de manera interactiva; en las pruebas iniciales se utilizó una clave de desarrollo, nunca apta para publicar.
 - `build/android-libs/arm64-v8a/` con `libjarvis_llama.so`, `libllama.so`, `libggml.so`, `libggml-base.so`, `libggml-cpu.so` y `libc++_shared.so`.
 
 El script **no instala esas herramientas ni crea las bibliotecas automáticamente**. El archivo `build/` no debe borrarse si contiene las bibliotecas y el keystore que necesitas.
@@ -198,6 +198,12 @@ Empieza con cambios pequeños, prueba y guarda versiones con Git.
 - Verifica las licencias de llama.cpp, modelos GGUF y demás dependencias antes de redistribuir.
 - No afirmes que el proyecto es de código abierto bajo una licencia concreta hasta incluir un archivo `LICENSE`. Puedes elegir, por ejemplo, Apache-2.0 o MIT, tras revisar las obligaciones de terceros.
 - Antes de publicar una APK, verifica la firma, las bibliotecas nativas, los permisos y el funcionamiento sin Internet.
+
+## Revisiones de calidad automatizadas
+
+La rama de auditoría contiene `scripts/check-project.py` y un flujo de GitHub Actions que comprueba sintaxis JavaScript, Python y Bash, compila Java para Android y empaqueta una APK universal ligera usando una firma efímera de CI. Consultá [la auditoría del 5 de diciembre](AUDITORIA-2026-12-05.md).
+
+El script universal está en `scripts/build-android-universal.sh` y admite las rutas `JARVIS_ANDROID_JAR`, `JARVIS_JAVA_API`, `JARVIS_R8_JAR` y `JARVIS_KEYSTORE`. Por defecto usa herramientas Termux; la CI puede aportar rutas del SDK.
 
 ## 10. Próximos pasos del proyecto
 
