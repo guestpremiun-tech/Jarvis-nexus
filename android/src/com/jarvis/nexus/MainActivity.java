@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private volatile String currentUtteranceId;
     private long utteranceCounter = 0;
     private boolean voiceActive = false;
+    private volatile boolean nexusModuleOpen = false;
     private final ExecutorService inferenceQueue = Executors.newSingleThreadExecutor();
     private volatile boolean localModelLoaded = false;
     private static final boolean NATIVE_AI_AVAILABLE;
@@ -434,6 +435,10 @@ public class MainActivity extends Activity {
 
     private class DeviceInfo {
 
+        @JavascriptInterface public void setNexusModuleOpen(boolean open) {
+            nexusModuleOpen = open;
+        }
+
         @JavascriptInterface public void toggleFlashlight() {
             runOnUiThread(new Runnable() {
                 @Override public void run() { setNexusTorch(!torchEnabled); }
@@ -556,7 +561,10 @@ public class MainActivity extends Activity {
                 info.put("memoryMaxMb", Runtime.getRuntime().maxMemory() / (1024 * 1024));
                 info.put("uptimeHours", SystemClock.elapsedRealtime() / 3600000L);
                 info.put("voiceReady", nativeTtsReady);
-                info.put("modelReady", NATIVE_AI_AVAILABLE && hasBundledModel());
+                File imported = new File(getFilesDir(), "models/jarvis-qwen.gguf");
+                info.put("modelReady", NATIVE_AI_AVAILABLE &&
+                    ((imported.isFile() && imported.length() >= 1024L * 1024L) ||
+                      hasBundledModel()));
                 info.put("nativeAiReady", NATIVE_AI_AVAILABLE);
             } catch (Exception ignored) {}
             return info.toString();
@@ -801,7 +809,12 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView.canGoBack()) {
+        if (nexusModuleOpen && webView != null) {
+            nexusModuleOpen = false;
+            webView.evaluateJavascript("window.returnToCore && window.returnToCore()", null);
+            return;
+        }
+        if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
             super.onBackPressed();
