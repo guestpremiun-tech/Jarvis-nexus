@@ -20,6 +20,27 @@ Las siguientes verificaciones fueron **confirmadas por el desarrollador en su di
 
 # JARVIS NEXUS
 
+## JARVIS NEXUS 3.0 — Reactor Core (13 de diciembre de 2026)
+
+La propuesta [PR #13](https://github.com/guestpremiun-tech/Jarvis-nexus/pull/13) incorpora una pantalla inicial **con núcleo circular grande y ocho controles a su alrededor**. Los módulos de chat, apps, alarmas, herramientas, sistema, Qwen, ajustes y comandos permanecen ocultos hasta seleccionarlos; el botón Atrás vuelve al núcleo.
+
+**Nuevas funciones en la APK Android:** consulta de aplicaciones lanzables instaladas con buscador, apertura de las apps seleccionadas, linterna con permiso CAMERA, volumen multimedia, cámara, calculadora, selector de archivos, marcador telefónico, notas locales con guardar/copiar/compartir/borrar, alarmas y temporizadores, telemetría de Android y diagnóstico TTS/JNI.
+
+La lista usa la consulta `ACTION_MAIN + CATEGORY_LAUNCHER` (Android 11+: `<queries>`). No solicita `QUERY_ALL_PACKAGES`, por lo que algunas apps pueden no aparecer según el sistema. Las herramientas requieren apps compatibles y permisos Android. El menú de IA no significa que todas las APK incluyan Qwen: el motor C++ y GGUF son opcionales y la APK universal ligera carece de ambos.
+
+**Instalación ARM64 en Termux (requiere motor nativo y firma ya configurados):**
+
+```bash
+cd ~/JARVIS || exit
+git fetch origin feature/nexus-reactor-radial-modules
+git switch --detach FETCH_HEAD
+bash build-jarvis.sh
+```
+
+Los scripts no generan binarios JNI automáticamente. No desinstales la APK anterior si necesitás conservar datos y notas; una actualización requiere firmar con la misma clave. Antes de distribuir, probá las funciones en dispositivos reales.
+
+
+
 ## Revisión de calidad — 5 de diciembre de 2026
 
 La rama `fix/auditoria-android-universal-20261205` parte de la versión Android más reciente, con voz nativa. Corrige riesgos de importación GGUF, límites JNI, scripts de firma y mensajes de diagnóstico; añade pruebas automatizadas de Python, JavaScript, Java y APK ligera. Consultá [el informe de auditoría](docs/AUDITORIA-2026-12-05.md).
