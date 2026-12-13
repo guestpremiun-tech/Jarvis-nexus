@@ -1122,6 +1122,12 @@ body { background:radial-gradient(ellipse at 50% 45%,#102b3c 0%,#080f19 44%,#030
 }
 @media (prefers-reduced-motion:reduce) { .nucleus-shine {animation:none} .nexus-nucleus {transition:none} }
 
+
+.note-item { display:flex;align-items:stretch;gap:6px;min-width:0; }
+.note-item button:first-child { flex:1;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere; }
+.note-item button:last-child { flex:0 0 auto;font-size:9px;border-color:#6d5661;color:#edb2bc; }
+#notesList { max-height:250px;margin-bottom:16px; }
+@media(max-width:440px) { #notesList { grid-template-columns:1fr; } }
 </style>
 </head>
 
@@ -1213,7 +1219,18 @@ body { background:radial-gradient(ellipse at 50% 45%,#102b3c 0%,#080f19 44%,#030
       <button type="button" onclick="nexusSystemAction('music')">MÚSICA</button>
       <button type="button" onclick="nexusSystemAction('wireless')">REDES / CONECTIVIDAD</button>
       <button type="button" onclick="nexusSystemAction('settings')">AJUSTES ANDROID</button>
+      <button type="button" onclick="nexusFlashlight()">ENCENDER / APAGAR LINTERNA</button>
+      <button type="button" onclick="nexusVolume(-1)">BAJAR VOLUMEN</button>
+      <button type="button" onclick="nexusVolume(1)">SUBIR VOLUMEN</button>
+      <button type="button" onclick="nexusVolume(0)">SILENCIAR MULTIMEDIA</button>
     </div>
+    <h3 class="minor-title">Notas guardadas</h3>
+    <p class="module-description">Se guardan en este dispositivo. Podés abrirlas y copiarlas cuando las necesites.</p>
+    <div class="module-toolbar">
+      <input id="noteTitle" type="text" maxlength="80" placeholder="Título de la nota" aria-label="Título de la nota">
+      <button type="button" onclick="saveNexusNote()">GUARDAR</button>
+    </div>
+    <div id="notesList" class="app-list"></div>
     <h3 class="minor-title">Texto rápido</h3>
     <textarea id="utilityText" rows="3" placeholder="Escribí una nota, copiala o compartila"></textarea>
     <div class="tool-list"><button type="button" onclick="nexusTextAction('copy')">COPIAR TEXTO</button>
@@ -2467,6 +2484,7 @@ function openNexusModule(name) {
             " · Continuo: " + (continuousMode ? "ON" : "OFF");
     }
     if (name === "ai") updateNativeModelStatus();
+    if (name === "tools") renderNexusNotes();
     if (name === "assistant") document.getElementById("userInput").focus();
     if (name === "commands") deckSelect("actions");
 }
@@ -2479,9 +2497,9 @@ function returnToCore() {
 function loadDeviceApps() {
     const target = document.getElementById("appCount");
     if (!window.JarvisDevice || typeof JarvisDevice.getLaunchableApps !== "function") {
-        target.textContent = "El listado completo requiere la APK Android actualizada.";
         nexusApps = [];
         renderAppExplorer();
+        target.textContent = "El listado completo requiere la APK Android actualizada.";
         return;
     }
     try {
@@ -2560,6 +2578,76 @@ function nexusTextAction(action) {
     if (action === "copy" && typeof JarvisDevice.copyText === "function") JarvisDevice.copyText(text);
     if (action === "share" && typeof JarvisDevice.shareText === "function") JarvisDevice.shareText(text);
 }
+
+function nexusFlashlight() {
+    if (window.JarvisDevice && typeof JarvisDevice.toggleFlashlight === "function")
+        JarvisDevice.toggleFlashlight();
+    else alert("Linterna disponible en la APK Android actualizada.");
+}
+function nexusVolume(direction) {
+    if (window.JarvisDevice && typeof JarvisDevice.changeMediaVolume === "function")
+        JarvisDevice.changeMediaVolume(direction);
+    else alert("Control de volumen disponible en la APK Android actualizada.");
+}
+const NEXUS_NOTES_KEY = "jarvis_nexus_local_notes_v1";
+function readNexusNotes() {
+    try {
+        const notes = JSON.parse(localStorage.getItem(NEXUS_NOTES_KEY) || "[]");
+        return Array.isArray(notes) ? notes.filter(function(n) {
+            return n && typeof n.title === "string" && typeof n.text === "string";
+        }).slice(0,50) : [];
+    } catch(e) { return []; }
+}
+function saveNexusNote() {
+    const title = document.getElementById("noteTitle").value.trim().slice(0,80);
+    const body = document.getElementById("utilityText").value.trim().slice(0,4000);
+    if (!title || !body) { alert("Escribí un título y el texto de la nota."); return; }
+    const notes = readNexusNotes();
+    notes.unshift({title:title,text:body,date:new Date().toISOString()});
+    try {
+        localStorage.setItem(NEXUS_NOTES_KEY,JSON.stringify(notes.slice(0,50)));
+        document.getElementById("noteTitle").value = "";
+        renderNexusNotes();
+    } catch(e) { alert("El almacenamiento local no está disponible o está lleno."); }
+}
+function renderNexusNotes() {
+    const container = document.getElementById("notesList");
+    container.replaceChildren();
+    const notes = readNexusNotes();
+    if (!notes.length) {
+        const info = document.createElement("p");
+        info.className = "module-description";
+        info.textContent = "Todavía no guardaste ninguna nota.";
+        container.appendChild(info);
+        return;
+    }
+    notes.forEach(function(note,index) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "note-item";
+        const open = document.createElement("button");
+        open.type = "button";
+        open.textContent = note.title;
+        open.addEventListener("click",function() {
+            document.getElementById("utilityText").value = note.text;
+            document.getElementById("noteTitle").value = note.title;
+        });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.textContent = "BORRAR";
+        del.setAttribute("aria-label","Borrar nota " + note.title);
+        del.addEventListener("click",function() {
+            if (!confirm("¿Borrar esta nota?")) return;
+            const current = readNexusNotes();
+            current.splice(index,1);
+            try { localStorage.setItem(NEXUS_NOTES_KEY,JSON.stringify(current)); }
+            catch(e) { alert("No fue posible guardar el cambio."); }
+            renderNexusNotes();
+        });
+        wrapper.append(open,del);
+        container.appendChild(wrapper);
+    });
+}
+
 function loadDeviceOverview() {
     const el = document.getElementById("deviceOverview");
     el.replaceChildren();
