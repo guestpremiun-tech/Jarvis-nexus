@@ -13,6 +13,9 @@ import android.provider.Settings;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.os.SystemClock;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.media.AudioManager;
 import org.json.JSONArray;
 import java.util.Collections;
 import java.util.Comparator;
@@ -50,6 +53,9 @@ public class MainActivity extends Activity {
     private static final int AUDIO_PERMISSION_REQUEST = 501;
     private static final int VOICE_PERMISSION_REQUEST = 502;
     private static final int MODEL_PICK_REQUEST = 503;
+    private static final int TORCH_PERMISSION_REQUEST = 504;
+    private boolean torchEnabled = false;
+    private String torchCameraId = null;
     // Limite defensivo para no agotar almacenamiento al importar/cargar un GGUF.
     private static final long MAX_MODEL_BYTES = 1024L * 1024L * 1024L;
     private SpeechRecognizer voiceRecognizer;
@@ -123,6 +129,13 @@ public class MainActivity extends Activity {
             else voiceEvent("error", "Permiso de micrófono denegado");
             return;
         }
+        if (requestCode == TORCH_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED)
+                setNexusTorch(true);
+            else aiEvent("action", "Permiso de cámara denegado: linterna desactivada.");
+            return;
+        }
         if (requestCode == AUDIO_PERMISSION_REQUEST && grantResults.length > 0 &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED) startWakeService();
     }
@@ -130,6 +143,35 @@ public class MainActivity extends Activity {
 
 
     // Voz Android para el WebView: funciona incluso si speechSynthesis no existe.
+    private void setNexusTorch(boolean enabled) {
+        try {
+            if (enabled && Build.VERSION.SDK_INT >= 23 &&
+                checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, TORCH_PERMISSION_REQUEST);
+                return;
+            }
+            CameraManager manager = (CameraManager)getSystemService(Context.CAMERA_SERVICE);
+            if (manager == null) throw new Exception("Cámara no disponible");
+            if (torchCameraId == null) {
+                for (String id : manager.getCameraIdList()) {
+                    Boolean flash = manager.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    if (Boolean.TRUE.equals(flash)) {
+                        torchCameraId = id;
+                        break;
+                    }
+                }
+            }
+            if (torchCameraId == null) throw new Exception("Linterna no disponible");
+            manager.setTorchMode(torchCameraId, enabled);
+            torchEnabled = enabled;
+            aiEvent("action", enabled ? "Linterna encendida." : "Linterna apagada.");
+        } catch (Exception error) {
+            torchEnabled = false;
+            aiEvent("action", "La linterna no está disponible o está ocupada.");
+        }
+    }
+
     private void nativeTtsEvent(final String type, final String value) {
         final String js = "window.jarvisNativeTtsEvent && window.jarvisNativeTtsEvent(" +
             JSONObject.quote(type) + "," + JSONObject.quote(value == null ? "" : value) + ")";
@@ -258,6 +300,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (torchEnabled) setNexusTorch(false);
         nativeTtsReady = false;
         currentUtteranceId = null;
         if (speechEngine != null) {
@@ -390,6 +433,40 @@ public class MainActivity extends Activity {
     }
 
     private class DeviceInfo {
+
+        @JavascriptInterface public void toggleFlashlight() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { setNexusTorch(!torchEnabled); }
+            });
+        }
+
+        @JavascriptInterface public int getMediaVolume() {
+            AudioManager audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) return -1;
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            return max > 0 ? Math.round(100f * audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max) : -1;
+        }
+
+        @JavascriptInterface public void changeMediaVolume(final int delta) {
+            if (delta != -1 && delta != 1 && delta != 0) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    AudioManager audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
+                    if (audio == null) {
+                        aiEvent("action", "Audio no disponible.");
+                        return;
+                    }
+                    int stream = AudioManager.STREAM_MUSIC;
+                    int current = audio.getStreamVolume(stream);
+                    int max = audio.getStreamMaxVolume(stream);
+                    int step = Math.max(1, max / 10);
+                    int next = delta == 0 ? 0 : Math.max(0, Math.min(max, current + delta*step));
+                    audio.setStreamVolume(stream, next, 0);
+                    aiEvent("action", "Volumen multimedia: " +
+                        (max > 0 ? Math.round(100f * next/max) : 0) + "%.");
+                }
+            });
+        }
 
         private List<ResolveInfo> listLaunchable() {
             PackageManager pm = getPackageManager();
