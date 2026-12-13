@@ -2462,6 +2462,8 @@ function openNexusModule(name) {
     if (!selected) return;
     document.getElementById("nexusHome").hidden = true;
     document.getElementById("moduleHeader").hidden = false;
+    if (window.JarvisDevice && typeof JarvisDevice.setNexusModuleOpen === "function")
+        JarvisDevice.setNexusModuleOpen(true);
     document.getElementById("moduleTitle").textContent = selected[0];
     const workspace = document.querySelector(".workspace");
     workspace.classList.add("module-open");
@@ -2489,6 +2491,8 @@ function openNexusModule(name) {
     if (name === "commands") deckSelect("actions");
 }
 function returnToCore() {
+    if (window.JarvisDevice && typeof JarvisDevice.setNexusModuleOpen === "function")
+        JarvisDevice.setNexusModuleOpen(false);
     document.querySelector(".workspace").classList.remove("module-open");
     document.getElementById("moduleHeader").hidden = true;
     document.getElementById("nexusHome").hidden = false;
@@ -2664,7 +2668,7 @@ function loadDeviceOverview() {
         ["Arquitectura",info.architecture],
         ["Batería",info.battery >= 0 ? info.battery + "%" : "No disponible"],
         ["Cargando",info.charging ? "Sí" : "No"],
-        ["Memoria disponible para JavaScript/Java (MB)",info.memoryFreeMb],
+        ["Heap Java libre en este proceso (MB)",info.memoryFreeMb],
         ["Máximo heap Android (MB)",info.memoryMaxMb],
         ["Tiempo desde encendido",info.uptimeHours + " h"],
         ["Motor TTS",info.voiceReady ? "Listo" : "Sin voz o iniciando"],
