@@ -5,6 +5,20 @@ import android.os.Bundle;
 import android.os.Build;
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.provider.Settings;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.os.SystemClock;
+import org.json.JSONArray;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.BatteryManager;
@@ -377,6 +391,127 @@ public class MainActivity extends Activity {
 
     private class DeviceInfo {
 
+        private List<ResolveInfo> listLaunchable() {
+            PackageManager pm = getPackageManager();
+            Intent query = new Intent(Intent.ACTION_MAIN);
+            query.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> result = pm.queryIntentActivities(query, 0);
+            Collections.sort(result, new Comparator<ResolveInfo>() {
+                @Override public int compare(ResolveInfo first, ResolveInfo second) {
+                    String a = String.valueOf(first.loadLabel(pm));
+                    String b = String.valueOf(second.loadLabel(pm));
+                    return a.compareToIgnoreCase(b);
+                }
+            });
+            return result;
+        }
+
+        // Solo apps visibles como lanzables. No requiere QUERY_ALL_PACKAGES.
+        @JavascriptInterface public String getLaunchableApps() {
+            JSONArray out = new JSONArray();
+            Set<String> seen = new HashSet<>();
+            try {
+                for (ResolveInfo item : listLaunchable()) {
+                    if (item.activityInfo == null) continue;
+                    String packageName = item.activityInfo.packageName;
+                    if (!seen.add(packageName)) continue;
+                    JSONObject app = new JSONObject();
+                    app.put("name", String.valueOf(item.loadLabel(getPackageManager())));
+                    app.put("package", packageName);
+                    out.put(app);
+                    if (out.length() >= 300) break;
+                }
+            } catch (Exception error) {
+                // Se retorna la lista parcial, sin provocar un cierre de la app.
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface public void launchListedApp(final String packageName) {
+            if (packageName == null || packageName.length() > 200) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        boolean allowed = false;
+                        for (ResolveInfo item : listLaunchable()) {
+                            if (item.activityInfo != null &&
+                                packageName.equals(item.activityInfo.packageName)) {
+                                allowed = true;
+                                break;
+                            }
+                        }
+                        if (!allowed) {
+                            aiEvent("action", "Aplicación no disponible en la lista.");
+                            return;
+                        }
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                        if (launch == null) {
+                            aiEvent("action", "No hay actividad de inicio disponible.");
+                            return;
+                        }
+                        startActivity(launch);
+                        aiEvent("action", "Abriendo aplicación...");
+                    } catch (Exception error) {
+                        aiEvent("action", "No se pudo abrir esa aplicación.");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface public String getDeviceOverview() {
+            JSONObject info = new JSONObject();
+            try {
+                Intent battery = registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (battery != null) {
+                    int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                    int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+                    info.put("battery", level >= 0 && scale > 0 ? Math.round(100f * level / scale) : -1);
+                    int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                    info.put("charging", status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                                         status == BatteryManager.BATTERY_STATUS_FULL);
+                }
+                info.put("android", Build.VERSION.RELEASE);
+                info.put("sdk", Build.VERSION.SDK_INT);
+                info.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+                info.put("architecture", android.os.Process.is64Bit() ? "64-bit" : "32-bit");
+                info.put("memoryFreeMb", Runtime.getRuntime().freeMemory() / (1024 * 1024));
+                info.put("memoryMaxMb", Runtime.getRuntime().maxMemory() / (1024 * 1024));
+                info.put("uptimeHours", SystemClock.elapsedRealtime() / 3600000L);
+                info.put("voiceReady", nativeTtsReady);
+                info.put("modelReady", NATIVE_AI_AVAILABLE && hasBundledModel());
+                info.put("nativeAiReady", NATIVE_AI_AVAILABLE);
+            } catch (Exception ignored) {}
+            return info.toString();
+        }
+
+        @JavascriptInterface public void copyText(final String content) {
+            if (content == null || content.length() > 10000) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    ClipboardManager clipboard = (ClipboardManager)
+                        getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("JARVIS", content));
+                        aiEvent("action", "Texto copiado al portapapeles.");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface public void shareText(final String content) {
+            if (content == null || content.trim().isEmpty() || content.length() > 10000) return;
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_TEXT, content);
+                    try { startActivity(Intent.createChooser(send, "Compartir desde JARVIS")); }
+                    catch (Exception e) { aiEvent("action", "No hay apps para compartir texto."); }
+                }
+            });
+        }
+
         @JavascriptInterface public boolean speakText(final String words) {
             if (!nativeTtsReady || speechEngine == null || words == null || words.trim().isEmpty())
                 return false;
@@ -481,6 +616,21 @@ public class MainActivity extends Activity {
                         } else if ("music".equals(action)) {
                             intent = new Intent(Intent.ACTION_MAIN);
                             intent.addCategory(Intent.CATEGORY_APP_MUSIC);
+                        } else if ("calculator".equals(action)) {
+                            intent = new Intent(Intent.ACTION_MAIN);
+                            intent.addCategory(Intent.CATEGORY_APP_CALCULATOR);
+                        } else if ("camera".equals(action)) {
+                            intent = new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+                        } else if ("dialer".equals(action)) {
+                            intent = new Intent(Intent.ACTION_DIAL);
+                        } else if ("files".equals(action)) {
+                            intent = new Intent(Intent.ACTION_GET_CONTENT);
+                            intent.setType("*/*");
+                            intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        } else if ("wireless".equals(action)) {
+                            intent = new Intent(Settings.ACTION_WIRELESS_SETTINGS);
+                        } else if ("tts".equals(action)) {
+                            intent = new Intent("com.android.settings.TTS_SETTINGS");
                         } else {
                             aiEvent("action", "Acción no autorizada.");
                             return;
