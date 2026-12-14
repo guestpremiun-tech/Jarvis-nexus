@@ -74,9 +74,9 @@ public class MainActivity extends Activity {
         catch (UnsatisfiedLinkError error) { loaded = false; }
         NATIVE_AI_AVAILABLE = loaded;
     }
-    private static native boolean nativeLoadModel(String path);
-    private static native String nativeGenerate(String prompt, int maxTokens);
-    private static native void nativeUnloadModel();
+    static native boolean nativeLoadModel(String path);
+    static native String nativeGenerate(String prompt, int maxTokens);
+    static native void nativeUnloadModel();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
