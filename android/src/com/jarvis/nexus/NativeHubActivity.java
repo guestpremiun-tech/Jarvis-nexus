@@ -24,6 +24,14 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.widget.HorizontalScrollView;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -59,7 +67,15 @@ import java.util.Locale;
 public final class NativeHubActivity extends Activity {
     private static final int BG=Color.rgb(5,11,19), PANEL=Color.rgb(14,29,41);
     private static final int WHITE=Color.rgb(215,237,244), CYAN=Color.rgb(109,209,231);
-    private static final int VOICE_REQUEST=3001, CAMERA_REQUEST=3002;
+    private static final int VOICE_REQUEST=3001, CAMERA_REQUEST=3002, GGUF_PICK_REQUEST=3003;
+    private static final long MAX_GGUF_BYTES=1024L*1024L*1024L;
+    private final ExecutorService inferenceQueue=Executors.newSingleThreadExecutor();
+    private final AtomicBoolean aiBusy=new AtomicBoolean(false);
+    private volatile boolean qwenLoaded=false;
+    private final StringBuilder nativeTranscript=new StringBuilder();
+    private TextView chatLog;
+    private EditText chatInput;
+    private Button chatSend;
     private static final boolean C_RENDERER;
     static {
         boolean loaded;
@@ -96,6 +112,14 @@ public final class NativeHubActivity extends Activity {
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if(tts!=null){tts.stop();tts.shutdown();}
+        inferenceQueue.execute(()->{
+            if(qwenLoaded) {
+                try{ MainActivity.nativeUnloadModel(); }
+                catch(Throwable ignored){}
+                qwenLoaded=false;
+            }
+        });
+        inferenceQueue.shutdown();
         super.onDestroy();
     }
     @Override public void onBackPressed() {
@@ -163,7 +187,7 @@ public final class NativeHubActivity extends Activity {
             try{startActivityForResult(i,VOICE_REQUEST);}catch(Exception e){toast("Reconocimiento no disponible.");}
         });
         button(box,"PROBAR VOZ SINTETIZADA",()->say("JARVIS NEXUS. Núcleo nativo en funcionamiento."));
-        button(box,"ABRIR CHAT QWEN EXISTENTE",()->startActivity(new Intent(this,MainActivity.class)));
+        button(box,"ABRIR CHAT QWEN NATIVO",this::nativeChatModule);
         button(box,"CONFIGURAR VOZ ANDROID",()->startIntent(new Intent("com.android.settings.TTS_SETTINGS")));
     }
     private void say(String phrase){
@@ -172,6 +196,10 @@ public final class NativeHubActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==GGUF_PICK_REQUEST){
+            if(result==RESULT_OK && data!=null)importQwen(data.getData());
+            return;
+        }
         if(code!=VOICE_REQUEST || result!=RESULT_OK || data==null)return;
         ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if(words==null || words.isEmpty())return;
@@ -187,7 +215,7 @@ public final class NativeHubActivity extends Activity {
         else {
             new AlertDialog.Builder(this).setTitle("Transcripción")
                 .setMessage(spoken).setPositiveButton("Copiar", (d,w)->copy(spoken))
-                .setNeutralButton("Chat", (d,w)->startActivity(new Intent(this,MainActivity.class)))
+                .setNeutralButton("Chat", (d,w)->{nativeChatModule();if(chatInput!=null)chatInput.setText(spoken);})
                 .setNegativeButton("Cerrar",null).show();
         }
     }
@@ -350,13 +378,144 @@ public final class NativeHubActivity extends Activity {
         for(String row:info)box.addView(text(row,14,WHITE));
         button(box,"ACTUALIZAR INFORMACIÓN",this::systemModule);
     }
-    private void aiModule(){
-        LinearLayout box=module("IA LOCAL");
-        box.addView(text("El núcleo gráfico se ejecuta sin HTML. El chat Qwen permanece en la pantalla anterior mientras se migra el motor. Requiere bibliotecas JNI y GGUF válidos.",14,WHITE));
-        button(box,"ABRIR CHAT / QWEN (COMPATIBILIDAD)",
-            ()->startActivity(new Intent(this,MainActivity.class)));
-        button(box,"RECONOCER VOZ",this::voiceModule);
+    private File storedModel() {
+        return new File(new File(getFilesDir(),"models"),"jarvis-qwen.gguf");
     }
+    private boolean ggufValid(File file) {
+        if(!file.isFile()||file.length()<1024L*1024L||file.length()>MAX_GGUF_BYTES) return false;
+        try(FileInputStream in=new FileInputStream(file)){
+            byte[] signature=new byte[4];
+            return in.read(signature)==4 && signature[0]=='G' && signature[1]=='G' &&
+                   signature[2]=='U' && signature[3]=='F';
+        }catch(IOException e){return false;}
+    }
+    private File ensureQwenModel() throws IOException {
+        File model=storedModel();
+        if(ggufValid(model))return model;
+        File folder=model.getParentFile();
+        if(!folder.isDirectory() && !folder.mkdirs())throw new IOException("No se pudo crear models.");
+        File temp=new File(folder,"native-qwen.pending");
+        try(InputStream in=getAssets().open("jarvis-qwen.gguf");
+            FileOutputStream out=new FileOutputStream(temp)){
+            byte[] buffer=new byte[65536];
+            int n;long size=0;
+            while((n=in.read(buffer))!=-1){
+                size+=n;
+                if(size>MAX_GGUF_BYTES)throw new IOException("GGUF supera 1 GiB");
+                out.write(buffer,0,n);
+            }
+            out.getFD().sync();
+            if(!ggufValid(temp))throw new IOException("GGUF integrado inválido.");
+            if(!temp.renameTo(model))throw new IOException("No se pudo guardar el modelo.");
+            return model;
+        }catch(IOException error){temp.delete();throw error;}
+    }
+    private void appendChat(String line) {
+        if(nativeTranscript.length()>24000)nativeTranscript.delete(0,Math.min(8000,nativeTranscript.length()));
+        nativeTranscript.append(line).append("\n\n");
+        if(chatLog!=null)chatLog.setText(nativeTranscript.toString());
+    }
+    private void nativeChatModule() {
+        LinearLayout box=module("CHAT NATIVO / QWEN");
+        box.addView(text("Chat Android sin HTML. El motor Qwen necesita libjarvis_llama.so y un modelo GGUF válido.",13,WHITE));
+        ScrollView scroller=new ScrollView(this);
+        chatLog=text(nativeTranscript.length()==0?"JARVIS LISTO PARA CONSULTAS.\n":nativeTranscript.toString(),14,WHITE);
+        scroller.setFillViewport(false);
+        scroller.addView(chatLog);
+        box.addView(scroller,new LinearLayout.LayoutParams(-1,dp(260)));
+        chatInput=new EditText(this);
+        chatInput.setHint("Escribí un mensaje a Qwen...");
+        chatInput.setHintTextColor(CYAN);
+        chatInput.setTextColor(WHITE);
+        chatInput.setMaxLines(5);
+        box.addView(chatInput,new LinearLayout.LayoutParams(-1,dp(72)));
+        button(box,"ENVIAR MENSAJE",()->sendNativeChat(scroller));
+        button(box,"IMPORTAR MODELO GGUF",()->{
+            Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("*/*");
+            try{startActivityForResult(picker,GGUF_PICK_REQUEST);}
+            catch(Exception e){toast("No hay selector de documentos.");}
+        });
+        button(box,"DICTAR COMANDO",this::voiceModule);
+        if(!ggufValid(storedModel()))box.addView(text("No hay un modelo importado. Si tu APK no lo incluye, importá un GGUF.",12,CYAN));
+    }
+    private void sendNativeChat(ScrollView scroller) {
+        if(chatInput==null)return;
+        String prompt=chatInput.getText().toString().trim();
+        if(prompt.isEmpty())return;
+        if(prompt.length()>1600){toast("Máximo 1600 caracteres por mensaje.");return;}
+        if(!aiBusy.compareAndSet(false,true)){toast("Qwen todavía está procesando.");return;}
+        chatInput.setText("");
+        appendChat("TÚ: "+prompt);
+        appendChat("JARVIS: procesando...");
+        inferenceQueue.execute(()->{
+            String response;
+            try{
+                File model=ensureQwenModel();
+                if(!qwenLoaded){
+                    if(!MainActivity.nativeLoadModel(model.getAbsolutePath()))
+                        throw new IllegalStateException("Qwen no pudo cargar el GGUF.");
+                    qwenLoaded=true;
+                }
+                response=MainActivity.nativeGenerate(prompt,192);
+                if(response==null||response.trim().isEmpty())response="Qwen no produjo respuesta.";
+            }catch(Throwable error){
+                response="Motor Qwen no disponible: "+error.getClass().getSimpleName()+
+                    ". Comprobá la biblioteca JNI y el modelo GGUF.";
+            }
+            final String answer=response;
+            runOnUiThread(()->{
+                String marker="JARVIS: procesando...\n\n";
+                int at=nativeTranscript.lastIndexOf(marker);
+                if(at>=0)nativeTranscript.replace(at,at+marker.length(),"JARVIS: "+answer+"\n\n");
+                else nativeTranscript.append("JARVIS: ").append(answer).append("\n\n");
+                if(chatLog!=null)chatLog.setText(nativeTranscript.toString());
+                if(scroller!=null)scroller.post(()->scroller.fullScroll(View.FOCUS_DOWN));
+                aiBusy.set(false);
+            });
+        });
+    }
+    private void importQwen(Uri uri) {
+        if(uri==null)return;
+        if(!aiBusy.compareAndSet(false,true)){toast("Qwen está procesando.");return;}
+        toast("Importando el modelo seleccionado...");
+        inferenceQueue.execute(()->{
+            File model=storedModel(),folder=model.getParentFile();
+            File temp=new File(folder,"jarvis-import.pending");
+            String message;
+            try{
+                if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("No se pudo crear carpeta.");
+                try(InputStream in=getContentResolver().openInputStream(uri);
+                    FileOutputStream out=new FileOutputStream(temp)){
+                    if(in==null)throw new IOException("Archivo inaccesible.");
+                    byte[] buffer=new byte[65536];int n;long total=0;
+                    while((n=in.read(buffer))!=-1){
+                        total+=n;
+                        if(total>MAX_GGUF_BYTES)throw new IOException("Modelo mayor de 1 GiB.");
+                        out.write(buffer,0,n);
+                    }
+                    out.getFD().sync();
+                }
+                if(!ggufValid(temp))throw new IOException("Archivo GGUF inválido.");
+                if(qwenLoaded){
+                    MainActivity.nativeUnloadModel();
+                    qwenLoaded=false;
+                }
+                if(!temp.renameTo(model))throw new IOException("No se pudo reemplazar modelo.");
+                message="Modelo GGUF importado correctamente.";
+            }catch(Throwable e){
+                message="No se pudo importar GGUF: "+e.getClass().getSimpleName();
+            }finally{temp.delete();}
+            final String result=message;
+            runOnUiThread(()->{
+                aiBusy.set(false);
+                toast(result);
+                if("CHAT NATIVO / QWEN".equals(currentModule))appendChat(result);
+            });
+        });
+    }
+    private void aiModule(){nativeChatModule();}
     private void settingsModule(){
         LinearLayout box=module("AJUSTES");
         button(box,"PROBAR SÍNTESIS DE VOZ",()->say("Sistema de voz JARVIS. Operativo."));
