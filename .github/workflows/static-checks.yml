@@ -18,6 +18,14 @@ jobs:
         uses: actions/checkout@v4
       - name: Revisar Python, JavaScript, Android y Bash
         run: python3 scripts/check-project.py
+      - name: Validar rasterizador nativo C mediante JNI
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only \
+            -I "$JAVA_HOME/include" -I "$JAVA_HOME/include/linux" \
+            android/native/jarvis_visual.c
+          bash -n scripts/build-native-c64.sh
       - name: Compilar clases Java con Android SDK
         shell: bash
         run: |
