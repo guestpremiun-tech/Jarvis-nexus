@@ -20,6 +20,32 @@ Las siguientes verificaciones fueron **confirmadas por el desarrollador en su di
 
 # JARVIS NEXUS
 
+## JARVIS NEXUS 4.0 — Centro de mando nativo en C
+
+La [PR #14](https://github.com/guestpremiun-tech/Jarvis-nexus/pull/14) cambia el lanzador Android a `NativeHubActivity.java`. El reactor se rasteriza en `android/native/jarvis_visual.c` a través de JNI, **sin HTML en la pantalla principal**. Los menús utilizan controles nativos de Android, no WebView.
+
+**Módulos:** ocho accesos orbitales a voz, aplicaciones, alarmas, herramientas, sistema, IA, ajustes y notas. El explorador busca y abre apps instaladas. Las herramientas incluyen linterna, volumen, cámara, calculadora, teléfono, calendario, archivos, Bluetooth y Wi-Fi. Las notas se almacenan de forma privada. La disponibilidad de servicios depende de las apps y permisos instalados.
+
+**Límite actual:** el chat Qwen abre temporalmente la actividad anterior (`MainActivity`, todavía con WebView). La UI de inicio y sus módulos nuevos son nativos, pero todavía no se migró el chat completo.
+
+### Compilar la edición ARM64 con reactor C desde Termux
+
+```bash
+cd ~/JARVIS || exit 1
+git fetch origin feature/native-c-reactor-hub
+git switch --detach FETCH_HEAD
+pkg install clang
+bash scripts/build-native-c64.sh
+cp build/JARVIS-NEXUS-NATIVE.apk ~/storage/downloads/
+termux-open ~/storage/downloads/JARVIS-NEXUS-NATIVE.apk
+```
+
+El script compila `libjarvis_visual.so` con clang ARM64 y el encabezado JNI de OpenJDK. Requiere conservar el motor Qwen JNI y sus bibliotecas precompiladas en `build/android-libs/arm64-v8a/`, así como el keystore anterior. **No borres `build/`**. La firma debe coincidir con la de tu APK instalada.
+
+La edición universal ligera utiliza la interfaz nativa con dibujo Java de respaldo cuando no incorpora la biblioteca visual C. Las pruebas CI pueden validar esa variante; todavía hacen falta pruebas en dispositivos reales para la edición ARM64.
+
+
+
 ## JARVIS NEXUS 3.0 — Reactor Core (13 de diciembre de 2026)
 
 La propuesta [PR #13](https://github.com/guestpremiun-tech/Jarvis-nexus/pull/13) incorpora una pantalla inicial **con núcleo circular grande y ocho controles a su alrededor**. Los módulos de chat, apps, alarmas, herramientas, sistema, Qwen, ajustes y comandos permanecen ocultos hasta seleccionarlos; el botón Atrás vuelve al núcleo.
