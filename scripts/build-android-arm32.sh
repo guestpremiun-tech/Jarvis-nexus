@@ -48,7 +48,7 @@ mkdir -p "$STAGE/classes" "$STAGE/dex" "$STAGE/assets"
 echo "[1/6] Compilando todas las clases Java de la rama actual..."
 find android/src -name '*.java' -print > "$STAGE/java-sources.txt"
 test -s "$STAGE/java-sources.txt" || { echo "No hay fuentes Java" >&2; exit 1; }
-javac -g:none -source 8 -target 8 -bootclasspath "$JAVA_API" \
+javac -g:none --release 8 -classpath "$JAVA_API" \
   -d "$STAGE/classes" @"$STAGE/java-sources.txt"
 (cd "$STAGE/classes" && jar cf "$STAGE/java-classes.jar" .)
 

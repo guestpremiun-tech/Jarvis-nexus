@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.jarvis.nexus"
-    android:versionCode="3"
-    android:versionName="3.0.0-beta">
+    android:versionCode="4"
+    android:versionName="4.0.0-native-beta">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
 
@@ -34,8 +34,10 @@
 
         <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone"/>
 
+        <activity android:name=".MainActivity" android:exported="false"/>
+        <!-- El lanzador abre la interfaz Android nativa, no el WebView antiguo. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".NativeHubActivity"
             android:exported="true">
 
             <intent-filter>

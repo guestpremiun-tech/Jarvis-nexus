@@ -30,7 +30,7 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/apk-stage/lib/arm64-v8a"
 echo "[1/6] Compilando Java..."
 find android/src -name '*.java' -print > "$OUT/java-sources.txt"
 test -s "$OUT/java-sources.txt" || { echo "No hay fuentes Java"; exit 1; }
-javac -g:none -source 8 -target 8 -bootclasspath "$JAVA_API" -d "$OUT/classes" @"$OUT/java-sources.txt"
+javac -g:none --release 8 -classpath "$JAVA_API" -d "$OUT/classes" @"$OUT/java-sources.txt"
 
 echo "[2/6] Generando DEX..."
 (cd "$OUT/classes" && jar cf "$OUT/jarvis-classes.jar" .)
