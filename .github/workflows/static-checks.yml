@@ -41,7 +41,7 @@ jobs:
           fi
           mkdir -p /tmp/jarvis-java-classes
           find android/src -name '*.java' -print > /tmp/jarvis-sources.txt
-          javac -g:none -source 8 -target 8 -bootclasspath "$SDK_JAR" \
+          javac -g:none --release 8 -classpath "$SDK_JAR" \
             -d /tmp/jarvis-java-classes @/tmp/jarvis-sources.txt
       - name: Empaquetar y firmar APK universal ligera con clave temporal
         shell: bash
